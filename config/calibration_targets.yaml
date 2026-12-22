@@ -1,0 +1,90 @@
+source: Assignment sample, cleaned (1,969 COD orders, Apr-Sep 2026)
+overall_cod_rto: 0.281
+address_type:
+  complete:
+    rto_rate: 0.236
+    orders: 1410
+  no_house_number:
+    rto_rate: 0.313
+    orders: 403
+  junk:
+    rto_rate: 0.603
+    orders: 156
+city_tier:
+  '1':
+    rto_rate: 0.214
+    orders: 1284
+  '2':
+    rto_rate: 0.377
+    orders: 546
+  '0':
+    rto_rate: 0.5
+    orders: 2
+  '3':
+    rto_rate: 0.518
+    orders: 137
+courier:
+  Delhivery:
+    rto_rate: 0.258
+    orders: 694
+  Shadowfax:
+    rto_rate: 0.285
+    orders: 411
+  BlueDart:
+    rto_rate: 0.286
+    orders: 182
+  Ecom Express:
+    rto_rate: 0.296
+    orders: 297
+  Xpressbees:
+    rto_rate: 0.304
+    orders: 385
+utm_source:
+  direct:
+    rto_rate: 0.226
+    orders: 252
+  whatsapp_broadcast:
+    rto_rate: 0.257
+    orders: 265
+  influencer:
+    rto_rate: 0.272
+    orders: 224
+  google_ads:
+    rto_rate: 0.278
+    orders: 241
+  instagram_organic:
+    rto_rate: 0.287
+    orders: 230
+  meta_ads:
+    rto_rate: 0.309
+    orders: 757
+num_items:
+  '2':
+    rto_rate: 0.246
+    orders: 626
+  '3':
+    rto_rate: 0.258
+    orders: 318
+  '1':
+    rto_rate: 0.303
+    orders: 918
+  '4':
+    rto_rate: 0.364
+    orders: 107
+customer_prior_rto:
+  '0.0':
+    rto_rate: 0.268
+    orders: 1828
+  '1.0':
+    rto_rate: 0.352
+    orders: 108
+  '2.0':
+    rto_rate: 0.724
+    orders: 29
+new_vs_returning:
+  new: 0.3
+  returning: 0.223
+not_used_for_calibration:
+  order_value: Prices don't follow products (8-11 prices per item)
+  hour_of_day: Orders spread evenly over 24 hours
+  rebuilt_history: Too little history in 6 months; noisy
