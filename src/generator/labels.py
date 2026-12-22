@@ -25,7 +25,7 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
     o = orders.merge(customers[["customer_id", "hidden_type", "tier", "home_pincode", "shared_device",
                                 "guest_checkout", "phone_valid", "account_created"]],
                      on="customer_id", how="left")
-    o = o.merge(addresses[["customer_id", "address_type", "pincode_typo"]], on="customer_id", how="left")
+    o = o.merge(addresses[["customer_id", "pincode_typo"]], on="customer_id", how="left")
     n = len(o)
     OR = cfg["odds_ratios"]
     ln = np.log
@@ -70,6 +70,12 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
     x += (o["courier"] + "|" + o["home_pincode"]).map(cp_eff).to_numpy()
     x += rng.normal(0, cfg["order_noise_sd"], n)
 
+    # drift: from drift.start, Meta ads traffic and one courier's tier-3 deliveries get worse
+    dr = cfg["drift"]
+    late = (o["order_ts"] >= pd.Timestamp(dr["start"])).to_numpy()
+    x += (ln(dr["meta_ads_odds_ratio"]) - ln(OR["utm_source"]["meta_ads"])) * (late & (o["utm_source"] == "meta_ads").to_numpy())
+    x += ln(dr["courier_tier3_multiplier"]) * (late & (o["courier"] == dr["courier"]).to_numpy() & (o["tier"] == 3).to_numpy())
+
     # prepaid orders: only delivery problems matter
     pOR = cfg["prepaid_odds_ratios"]
     xp = (ln(pOR["junk"]) * (o["address_type"] == "junk").to_numpy()
@@ -96,6 +102,28 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
     true_status = np.where(is_rto == 1, "RTO", "DELIVERED")
     status = np.where(known_at > snapshot, "IN_TRANSIT", true_status)
 
+    # post-dispatch details (known only after shipping -> leakage traps, never model inputs)
+    pdc = cfg["post_dispatch"]
+    attempts = np.where(is_rto == 1,
+                        rng.choice([1, 2, 3], size=n, p=pdc["rto_attempts_p"]),
+                        rng.choice([1, 2, 3], size=n, p=pdc["delivered_attempts_p"]))
+    reasons = list(pdc["rto_reason_weights"])
+    W = np.tile([pdc["rto_reason_weights"][r] for r in reasons], (n, 1))
+    cond = {"junk_address": (o["address_type"] == "junk").to_numpy(),
+            "no_house_number": (o["address_type"] == "no_house_number").to_numpy(),
+            "invalid_phone": (~o["phone_valid"].astype(bool)).to_numpy(),
+            "pincode_typo": o["pincode_typo"].astype(bool).to_numpy(),
+            "prank": (o["hidden_type"] == "prank").to_numpy()}
+    for name, boosts in pdc["reason_boosts"].items():
+        for r, mult in boosts.items():
+            W[cond[name], reasons.index(r)] *= mult
+    W /= W.sum(axis=1, keepdims=True)
+    pick = (rng.random(n)[:, None] > np.cumsum(W, axis=1)).sum(axis=1)
+    rto_reason = np.where(is_rto == 1, np.array(reasons)[np.minimum(pick, len(reasons) - 1)], None)
+    pending = status == "IN_TRANSIT"
+    attempts = np.where(pending, np.nan, attempts)
+    rto_reason = np.where(pending, None, rto_reason)
+
     labels = pd.DataFrame({
         "order_id": o["order_id"],
         "p_true": p_true.round(4),
@@ -103,6 +131,8 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
         "true_status": true_status,
         "outcome_known_at": known_at,
         "final_status": status,            # what the platform sees at the snapshot
+        "delivery_attempts": attempts,     # post-dispatch (leakage trap)
+        "rto_reason": rto_reason,          # post-dispatch (leakage trap)
     })
     info = {"b0_cod": round(b0_cod, 3), "b0_prepaid": round(b0_pre, 3)}
     return labels, info

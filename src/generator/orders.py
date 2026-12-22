@@ -8,6 +8,8 @@ nearest warehouse.
 import numpy as np
 import pandas as pd
 
+from .addresses import _complete, _no_house_number, _junk
+
 
 def _daily_weights(start, end, windows):
     days = pd.date_range(start, end, freq="D")
@@ -132,10 +134,34 @@ def make_orders(customers, addresses, products, cfg, period, rng):
     payment = np.where(rng.random(n) < cod_p, "COD", "PREPAID")
     coupon = rng.random(n) < cfg["coupon_rate"]
 
-    # 5. Address: the customer's own; flag orders where they changed it
+    # 5. Address: the customer's usual address, or a newly typed one for this order.
+    #    The model never gets an "address changed" flag: it must compare addresses itself.
     addr = addresses.set_index("customer_id").loc[c["customer_id"]].reset_index()
     ch_p = np.array([cfg["address_change_rate"].get(t, cfg["address_change_rate"]["default"]) for t in ctype])
     address_changed = rng.random(n) < ch_p
+    address_text = addr["address"].to_numpy().copy()
+    address_type = addr["address_type"].to_numpy().copy()
+
+    idx = np.flatnonzero(address_changed)
+    mix = cfg["changed_address_mix"]
+    p = np.tile([mix["complete"], mix["no_house_number"], mix["junk"]], (len(idx), 1))
+    p[:, 2] *= np.array([cfg["changed_address_junk_multiplier"].get(t, 1.0) for t in ctype[idx]])
+    p /= p.sum(axis=1, keepdims=True)
+    u = rng.random(len(idx))
+    new_kind = np.where(u < p[:, 0], "complete", np.where(u < p[:, 0] + p[:, 1], "no_house_number", "junk"))
+    hing = rng.random(len(idx)) < cfg["changed_address_hinglish_rate"]
+    for k in ("complete", "no_house_number", "junk"):
+        m = new_kind == k
+        if not m.any():
+            continue
+        if k == "complete":
+            txt = _complete(rng, m.sum(), hing[m])
+        elif k == "no_house_number":
+            txt = _no_house_number(rng, m.sum(), hing[m])
+        else:
+            txt = _junk(rng, m.sum(), 0.3)
+        address_text[idx[m]] = txt
+        address_type[idx[m]] = k
 
     # 6. Courier and nearest warehouse
     courier = rng.choice(list(cfg["couriers"]), size=n, p=list(cfg["couriers"].values()))
@@ -157,7 +183,11 @@ def make_orders(customers, addresses, products, cfg, period, rng):
         "coupon_used": coupon.astype(int),
         "utm_source": utm,
         "payment_method": payment,
-        "address": addr["address"],
+        "payment_method": payment,
+        "address": address_text,
+        "address_type": address_type,          # hidden: type of THIS order's address
+        "typed_pincode": addr["typed_pincode"],
+        "address_changed": address_changed.astype(int),
         "typed_pincode": addr["typed_pincode"],
         "address_changed": address_changed.astype(int),
         "courier": courier,
