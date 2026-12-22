@@ -1,6 +1,47 @@
 # Generator settings. Every value has a source or a stated assumption.
 
+seed: 20261222
+
+period:
+  start: "2025-04-01"
+  end: "2026-09-30"          # 18 months
+
 night_order_effect:
   hours: [1, 2, 3, 4]
   rto_multiplier: 1.25
   source: "Assumption (buyer's remorse). Not calibrated: assignment sample has flat hourly orders."
+
+customers:
+  n: 400000
+  tier_mix: {1: 0.45, 2: 0.35, 3: 0.20}
+  tier_mix_source: "Assumption: COD is heavier outside metros than in the metro-heavy sample (65/28/7)."
+  urban_weight: 2.0           # within a tier, urban pincodes get 2x the customers
+  types:                      # hidden from the model
+    genuine: 0.75
+    impulsive: 0.15
+    multi_app: 0.07
+    prank: 0.03
+  type_tier_tilt:             # multiplies a type's share by tier, then renormalised
+    prank: {1: 0.7, 2: 1.0, 3: 1.6}
+    impulsive: {1: 1.0, 2: 1.0, 3: 1.1}
+  existing_account_share: 0.55          # account created before the period starts
+  existing_account_max_years: 5
+  existing_account_share_by_type:
+    prank: 0.10                         # prank customers are mostly new accounts
+  device_share_rate:                    # chance the account shares a device with other accounts
+    genuine: 0.01
+    impulsive: 0.02
+    multi_app: 0.10
+    prank: 0.35
+  guest_checkout_rate:
+    genuine: 0.10
+    impulsive: 0.15
+    multi_app: 0.10
+    prank: 0.40
+  invalid_phone_rate: 0.009             # sample: 17 of 1,969 orders
+  extra_orders_mean:                    # orders per customer = 1 + Poisson(mean) over 18 months
+                                        # sample: 75% one-time buyers in 6 months; 18 months allows more repeats
+    genuine: 0.55
+    impulsive: 0.40
+    multi_app: 1.20
+    prank: 0.10
