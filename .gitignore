@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+data/raw/orders_sample.csv
+data/generated/
+*.parquet
+models/
