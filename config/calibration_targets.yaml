@@ -88,3 +88,61 @@ not_used_for_calibration:
   order_value: Prices don't follow products (8-11 prices per item)
   hour_of_day: Orders spread evenly over 24 hours
   rebuilt_history: Too little history in 6 months; noisy
+shares:
+  address_type:
+    complete: 0.716
+    no_house_number: 0.205
+    junk: 0.079
+  city_tier:
+    '1': 0.652
+    '2': 0.277
+    '3': 0.07
+    '0': 0.001
+  utm_source:
+    meta_ads: 0.384
+    whatsapp_broadcast: 0.135
+    direct: 0.128
+    google_ads: 0.122
+    instagram_organic: 0.117
+    influencer: 0.114
+  num_items:
+    '1': 0.466
+    '2': 0.318
+    '3': 0.162
+    '4': 0.054
+  courier:
+    Delhivery: 0.352
+    Shadowfax: 0.209
+    Xpressbees: 0.196
+    Ecom Express: 0.151
+    BlueDart: 0.092
+  new_customer: 0.754
+orders_per_customer:
+  1: 1107
+  2: 255
+  3: 80
+  4: 23
+  5: 4
+adjusted_odds_ratios:
+  utm_source_whatsapp_broadcast: 1.17
+  items_1: 1.27
+  address_type_no_house_number: 1.3
+  utm_source_influencer: 1.33
+  utm_source_google_ads: 1.4
+  utm_source_instagram_organic: 1.43
+  items_4: 1.53
+  utm_source_meta_ads: 1.7
+  city_tier_2: 2.42
+  new_customer: 3.11
+  city_tier_3: 3.89
+  prior_rto: 4.5
+  address_type_junk: 5.31
+adjusted_intercept_logodds: -3.067
+notes:
+  no_house_number_x_tier3: 'No-house-number risk is much higher in tier 3 than tier
+    1: add an interaction'
+  pincode_rates: '1,063 pincodes, none with 10+ orders: pincode risk cannot be measured
+    here; smooth toward tier'
+  weekday: Weekday differences look noisy; not calibrated
+  festive: Sample has no Oct-Nov festive season; festive effect is an assumption
+  past_rto: Sample odds ratio ~4.5x from an unreliable column; use 3-4x in the generator
