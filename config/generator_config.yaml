@@ -1,0 +1,6 @@
+# Generator settings. Every value has a source or a stated assumption.
+
+night_order_effect:
+  hours: [1, 2, 3, 4]
+  rto_multiplier: 1.25
+  source: "Assumption (buyer's remorse). Not calibrated: assignment sample has flat hourly orders."
