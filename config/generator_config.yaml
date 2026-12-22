@@ -45,3 +45,50 @@ customers:
     impulsive: 0.40
     multi_app: 1.20
     prank: 0.10
+    
+addresses:
+  type_by_tier:               # share of complete / no_house_number / junk addresses
+    1: {complete: 0.78, no_house_number: 0.15, junk: 0.07}
+    2: {complete: 0.67, no_house_number: 0.23, junk: 0.10}
+    3: {complete: 0.51, no_house_number: 0.35, junk: 0.14}
+  junk_multiplier_by_type:    # prank customers write far more junk addresses
+    genuine: 0.6
+    impulsive: 1.3
+    multi_app: 1.0
+    prank: 7.0
+  hinglish_rate_by_tier: {1: 0.12, 2: 0.22, 3: 0.32}    # sample: ~20% overall
+  pincode_mismatch_rate:      # customer types a pincode from another state
+    default: 0.002
+    prank: 0.04
+  keyboard_mash_share_of_junk: 0.30
+  source: "Shares calibrated to the sample (72% complete, 20% no house number, 8% junk), shifted by tier."
+
+orders:
+  category_mix: {fashion: 0.35, accessories: 0.14, footwear: 0.12, beauty: 0.13, home: 0.13, electronics: 0.13}
+  category_source: "Assumption: fashion-led COD mix, consistent with industry RTO focus on fashion/footwear."
+  num_items_mix: {1: 0.47, 2: 0.32, 3: 0.16, 4: 0.05}       # sample shares
+  multi_size_rate: 0.30          # fashion/footwear multi-item orders that are the same item in several sizes
+  hour_weights:                  # realistic: quiet nights, evening peak (assumption; sample hours were flat)
+    [2, 1, 1, 1, 1, 1, 2, 3, 4, 5, 6, 6, 6, 6, 6, 6, 6, 7, 8, 9, 10, 10, 8, 4]
+  night_boost_by_type: {impulsive: 2.0, prank: 3.0}        # extra weight for 0-5 am
+  festive_windows:               # order volume multiplier (assumption)
+    - {start: "2025-09-22", end: "2025-10-24", volume: 2.2, name: "Festive sales + Diwali 2025"}
+    - {start: "2026-01-14", end: "2026-01-22", volume: 1.5, name: "Republic Day sale"}
+    - {start: "2026-07-10", end: "2026-07-16", volume: 1.4, name: "Mid-year sale"}
+  utm_mix: {meta_ads: 0.38, whatsapp_broadcast: 0.135, direct: 0.13, google_ads: 0.12, instagram_organic: 0.12, influencer: 0.115}
+  utm_tilt_by_type:              # multiplies source shares by customer type
+    impulsive: {meta_ads: 1.5, instagram_organic: 1.4, influencer: 1.4, direct: 0.5}
+    prank: {meta_ads: 1.6, influencer: 1.3, direct: 0.4, whatsapp_broadcast: 0.4}
+    genuine: {direct: 1.2, whatsapp_broadcast: 1.2}
+  cod_rate_by_tier: {1: 0.50, 2: 0.66, 3: 0.80}           # overall ~62% (Razorpay/ET: 60-65%)
+  cod_rate_override_by_type: {prank: 0.97, impulsive: 0.75}
+  repeat_gap_days: {default: 75, multi_app: 35, impulsive: 90, prank: 60}   # average days between a customer's orders
+  coupon_rate: 0.20
+  address_change_rate: {default: 0.05, multi_app: 0.15, prank: 0.25}
+  duplicate_order_rate: {multi_app: 0.35, impulsive: 0.04}  # same items again within 0-30 minutes
+  couriers: {Delhivery: 0.35, Shadowfax: 0.21, Xpressbees: 0.20, "Ecom Express": 0.15, BlueDart: 0.09}
+  warehouses:
+    Gurugram: [28.46, 77.03]
+    Bhiwandi: [19.30, 73.06]
+    Bengaluru: [12.97, 77.59]
+    Kolkata: [22.57, 88.36]
