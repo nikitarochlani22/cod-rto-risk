@@ -1,0 +1,67 @@
+# Money assumptions for the decision layer.
+# All values are ILLUSTRATIVE ASSUMPTIONS unless a source is given.
+# Each has a sensitivity range that week 6 will test.
+
+currency: INR
+
+margin:
+  gross_margin_rate: 0.30
+  range: [0.20, 0.45]
+
+shipping:
+  forward: 70
+  forward_range: [50, 100]
+  cod_fee: 30
+  cod_fee_range: [20, 45]
+
+rto:
+  return_shipping: 70
+  handling_repack: 30
+  return_shipping_range: [50, 100]
+  blocked_inventory:
+    days_stuck: 12
+    daily_holding_rate: 0.001
+    days_range: [7, 20]
+  damage_rate_by_category:
+    fashion: 0.08
+    footwear: 0.06
+    beauty: 0.05
+    accessories: 0.03
+    home: 0.04
+    electronics: 0.10
+  damage_range_multiplier: [0.5, 2.0]
+
+actions:
+  A1_allow_cod:
+    accept_rate: 1.00
+    rto_multiplier: 1.00
+    extra_cost: 0
+  A2_confirmation:
+    accept_rate: 0.95
+    rto_multiplier: 0.70
+    extra_cost: 5
+    accept_range: [0.90, 0.99]
+  A3_upi_discount:
+    discount: 40
+    switch_to_prepaid_rate: 0.35
+    stay_cod_rate: 0.60
+    abandon_rate: 0.05
+    prepaid_rto_rate: 0.03
+    switch_range: [0.20, 0.55]
+  A4_partial_advance:
+    advance: 99
+    accept_rate: 0.75
+    rto_multiplier: 0.40
+    advance_kept_on_rto: true
+    upi_fee_rate: 0.02
+    accept_range: [0.50, 0.90]
+  A5_prepaid_only:
+    accept_rate: 0.40
+    prepaid_rto_rate: 0.03
+    accept_range: [0.25, 0.60]
+
+sources:
+  - "COD share 60-65% of Indian e-commerce orders: Razorpay (citing ET Prime Research 2024)"
+  - "RTO 20-25%, up to 40% in fashion/footwear: Shiprocket"
+  - "COD ~78% vs prepaid ~97% success: Meesho data via Upstox"
+  - "All rupee amounts and acceptance rates: assumptions, tested in sensitivity analysis"
