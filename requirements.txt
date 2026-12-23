@@ -9,3 +9,8 @@ jupyter
 ipykernel
 nbstripout
 pytest
+catboost
+shap
+lightgbm
+xgboost
+optuna

@@ -98,3 +98,4 @@ Column roles: see `reports/generated_columns.md`. Calibration results: see `repo
 - Pincode typos are simulated but undetectable in logged data (city/state come from the typed pincode).
 - No sellers, phones or browsing behaviour are simulated.
 - Customer responses to the 5 actions (week 6) are simulated, not observed.
+- Addresses are template-based, so address-text modelling is under-tested: a TF-IDF address model added nothing on generated data (validation AUC 0.7354 → 0.7355) but beat a simple rule on the assignment sample (0.605 vs 0.579).
