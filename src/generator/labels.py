@@ -22,7 +22,7 @@ def _solve_intercept(logit_wo_b0, target):
 
 
 def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, rng):
-    o = orders.merge(customers[["customer_id", "hidden_type", "tier", "home_pincode", "shared_device",
+    o = orders.merge(customers[["customer_id", "hidden_type", "tier", "home_pincode", "district","shared_device",
                                 "guest_checkout", "phone_valid", "account_created"]],
                      on="customer_id", how="left")
     o = o.merge(addresses[["customer_id", "pincode_typo"]], on="customer_id", how="left")
@@ -34,6 +34,8 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
     pins = o["home_pincode"].unique()
     pin_eff = pd.Series(rng.normal(0, cfg["pincode_effect_sd"], len(pins)), index=pins)
     cp = (o["courier"] + "|" + o["home_pincode"]).unique()
+    dists = o["district"].unique()
+    dist_eff = pd.Series(rng.normal(0, cfg["district_effect_sd"], len(dists)), index=dists)
     cp_eff = pd.Series(rng.normal(0, cfg["courier_pincode_effect_sd"], len(cp)), index=cp)
 
     hour = o["order_ts"].dt.hour
@@ -67,6 +69,7 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
     x += ln(OR["per_promised_day"]) * (o["promised_days"] - 2).clip(lower=0).to_numpy()
     x += ln(OR["per_doubling_value"]) * np.log2((o["order_value"] / 1000).clip(lower=1)).to_numpy()
     x += o["home_pincode"].map(pin_eff).to_numpy()
+    x += o["district"].map(dist_eff).to_numpy()
     x += (o["courier"] + "|" + o["home_pincode"]).map(cp_eff).to_numpy()
     x += rng.normal(0, cfg["order_noise_sd"], n)
 

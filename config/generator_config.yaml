@@ -104,7 +104,7 @@ labels:
     address_type: {complete: 1.0, no_house_number: 1.3, junk: 2.6}
     tier: {1: 1.0, 2: 1.8, 3: 2.6}
     no_house_x_tier3: 1.5       # sample: no-house-number addresses are much worse in tier 3
-    category: {fashion: 1.30, footwear: 1.30, accessories: 0.95, beauty: 0.90, home: 0.85, electronics: 1.0}
+    category: {fashion: 2.00, footwear: 2.00, accessories: 0.95, beauty: 0.90, home: 0.85, electronics: 1.0}
     utm_source: {direct: 1.0, whatsapp_broadcast: 1.05, google_ads: 1.10, instagram_organic: 1.15, influencer: 1.20, meta_ads: 1.30}
     courier: {Delhivery: 1.0, Shadowfax: 1.15, Xpressbees: 1.05, "Ecom Express": 1.10, BlueDart: 0.80}
     night_order: 1.25           # 1-4 am (see night_order_effect)
@@ -122,6 +122,7 @@ labels:
     per_promised_day: 1.08      # each extra promised day beyond 2
     per_doubling_value: 1.15    # every doubling of order value above Rs 1,000
   pincode_effect_sd: 0.30       # hidden extra risk per pincode (log-odds)
+  district_effect_sd: 0.30      # hidden extra risk per district (local logistics); widens the city spread
   courier_pincode_effect_sd: 0.20
   order_noise_sd: 0.30          # unexplained randomness per order
   prepaid_odds_ratios:          # prepaid orders fail only for delivery reasons
@@ -173,6 +174,9 @@ validation:                     # checks the generated data must pass (gate 1)
     meta_share: [0.34, 0.42]              # sample 0.384
     one_time_customer_share: [0.60, 0.80] # sample 0.75 over 6 months
     oracle_auc: [0.70, 0.85]              # published RTO models score ~0.70-0.80
+    fashion_footwear_rto: [0.30, 0.40]    # industry (Shiprocket): fashion/footwear 30-40%
+    city_rto_min: [0.05, 0.20]            # sample: lowest cities ~18% (cities with >= 30 COD orders)
+    city_rto_max: [0.50, 0.70]            # sample: highest cities ~60%
   signal_check:
     train_before: "2026-04-01"            # simple model: train on earlier months, test on later
     test_gap_days: 14

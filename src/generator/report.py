@@ -72,7 +72,13 @@ def calibration_checks(logged, oracle, customers, pincodes, cfg):
         "meta_share": (logged["utm_source"] == "meta_ads").mean(),
         "one_time_customer_share": (per_cust == 1).mean(),
         "oracle_auc": roc_auc_score(cod["is_rto_true"], cod["p_true"]),
+        "fashion_footwear_rto": rate(cod["category"].isin(["fashion", "footwear"])),
     }
+    city = cod["typed_pincode"].map(pincodes.set_index("pincode")["district"])
+    by_city = cod.groupby(city)["is_rto_true"].agg(["size", "mean"])
+    by_city = by_city[by_city["size"] >= 30]                     # like the sample: small cities included
+    values["city_rto_min"] = by_city["mean"].min()
+    values["city_rto_max"] = by_city["mean"].max()
     rows = []
     for k, v in values.items():
         lo, hi = r[k]
