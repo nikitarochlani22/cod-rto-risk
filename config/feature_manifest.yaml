@@ -50,11 +50,10 @@ features:
   cust_prior_orders:    {group: customer_history, known_at: past_orders, source: customer orders, direction: "-", lr: true, why: "Loyal repeat buyers are safer (repeat later 21.3%)"}
   cust_known_outcomes:  {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "-", lr: true, why: "How much history supports the customer rate"}
   cust_known_rtos:      {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "+", lr: true, why: "Past RTOs 0/1/2+: 24.0/33.8/47.4%"}
-  cust_rto_rate_smooth: {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "+", lr: true, why: "Smoothed to the global rate (k=3)"}
+  cust_rto_rate_smooth: {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "+", lr: true, why: "Smoothed to a fixed 25% prior (k=3)"}
 
   # ---------- location history (matured outcomes, smoothed chain)
-  tier_rto_rate:               {group: location_history, known_at: matured_history, source: tier, direction: "+", lr: false, why: "Parent rate for the chain; overlaps tier"}
-  dist_rto_rate_smooth:        {group: location_history, known_at: matured_history, source: district, direction: "+", lr: true, why: "District risk, smoothed to tier (k=50)"}
+  dist_rto_rate_smooth:        {group: location_history, known_at: matured_history, source: district, direction: "+", lr: true, why: "District risk, smoothed to a fixed tier prior (k=50)"}
   pin_rto_rate_smooth:         {group: location_history, known_at: matured_history, source: typed_pincode, direction: "+", lr: true, why: "Top single feature (AUC 0.62); smoothed to district (k=20)"}
   pin_known_outcomes:          {group: location_history, known_at: matured_history, source: typed_pincode, direction: "-", lr: true, why: "Thin pincodes are rural and riskier; tells the model how far to trust the rate"}
   courier_pin_rto_rate_smooth: {group: location_history, known_at: matured_history, source: courier + pincode, direction: "+", lr: true, why: "Courier problems in specific pincodes; smoothed to pincode (k=20)"}
@@ -72,4 +71,6 @@ excluded:
   discount_pct:        {reason: "No signal (IV 0.010)."}
   raw_city_or_pincode: {reason: "Too many values to one-hot; captured by smoothed rates instead."}
   order_ts_month:      {reason: "Raw time would let the model memorise periods instead of learning behaviour."}
+  tier_rto_rate:       {reason: "Running tier average changes smoothly over time: acts as a hidden clock (adversarial check). Tier itself is kept."}
+  global_rto_rate:     {reason: "Same hidden-clock problem; replaced by a fixed 25% prior."}
   customer_id / device_id / order_id: {reason: "Identifiers, not behaviour."}

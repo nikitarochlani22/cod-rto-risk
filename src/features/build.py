@@ -23,7 +23,7 @@ NUMERIC = [
     "log_mins_since_prev_order", "orders_last_24h", "log_mins_since_prev_device_order",
     "accounts_on_device_total", "accounts_on_device_7d", "addr_changed_vs_prev", "cust_distinct_addresses",
     "cust_prior_orders", "cust_known_outcomes", "cust_known_rtos", "cust_rto_rate_smooth",
-    "pin_known_outcomes", "pin_rto_rate_smooth", "dist_rto_rate_smooth", "tier_rto_rate",
+    "pin_known_outcomes", "pin_rto_rate_smooth", "dist_rto_rate_smooth",
     "courier_pin_rto_rate_smooth", "courier_tier_rto_rate_smooth",
 ]
 CATEGORICAL = ["category", "utm_source", "courier"]
@@ -156,16 +156,14 @@ def build_features(orders, pincodes, cfg=None):
     # --- history from MATURED outcomes (point-in-time)
     df["_rto"] = df["is_rto"].fillna(0)
     f["cust_prior_orders"] = df.groupby("customer_id").cumcount()
-    df["_all"] = "all"
     m = cfg["mature_days"]
     kb = lambda key, value=None: known_before(df, key, value, m)
-    g_n = kb("_all"); g_r = kb("_all", "_rto")
-    global_rate = _smooth(g_r, g_n, cfg["industry_prior_rto"], S["global_from_industry"])
+    # Priors are FIXED numbers (config), not running averages: a running global or tier rate
+    # changes smoothly over time and would act as a hidden clock (adversarial AUC 1.0).
+    tier_prior = df["tier"].map(cfg["tier_prior_rto"]).fillna(cfg["industry_prior_rto"]).to_numpy()
 
-    t_n = kb("tier"); t_r = kb("tier", "_rto")
-    tier_rate = _smooth(t_r, t_n, global_rate, S["tier_from_global"])
     d_n = kb("district"); d_r = kb("district", "_rto")
-    dist_rate = _smooth(d_r, d_n, tier_rate, S["district_from_tier"])
+    dist_rate = _smooth(d_r, d_n, tier_prior, S["district_from_tier"])
     p_n = kb("typed_pincode"); p_r = kb("typed_pincode", "_rto")
     pin_rate = _smooth(p_r, p_n, dist_rate, S["pincode_from_district"])
     df["_cp"] = df["courier"] + "|" + df["typed_pincode"]
@@ -174,15 +172,21 @@ def build_features(orders, pincodes, cfg=None):
     ct_n = kb("_ct"); ct_r = kb("_ct", "_rto")
     c_n = kb("customer_id"); c_r = kb("customer_id", "_rto")
 
-    f["tier_rto_rate"] = tier_rate
     f["dist_rto_rate_smooth"] = dist_rate
     f["pin_known_outcomes"] = p_n
     f["pin_rto_rate_smooth"] = pin_rate
     f["courier_pin_rto_rate_smooth"] = _smooth(cp_r, cp_n, pin_rate, S["courier_pincode_from_pincode"])
-    f["courier_tier_rto_rate_smooth"] = _smooth(ct_r, ct_n, tier_rate, S["courier_tier_from_tier"])
+    f["courier_tier_rto_rate_smooth"] = _smooth(ct_r, ct_n, tier_prior, S["courier_tier_from_tier"])
     f["cust_known_outcomes"] = c_n
     f["cust_known_rtos"] = c_r
-    f["cust_rto_rate_smooth"] = _smooth(c_r, c_n, global_rate, S["customer_from_global"])
+    f["cust_rto_rate_smooth"] = _smooth(c_r, c_n, cfg["industry_prior_rto"], S["customer_from_prior"])
+
+    # Anti-clock rules (adversarial check): rates are rounded to 1 percentage point (finer digits are
+    # noise that only tracks time), and history counts are capped (they otherwise grow with the calendar).
+    for c in ["dist_rto_rate_smooth", "pin_rto_rate_smooth", "courier_pin_rto_rate_smooth",
+              "courier_tier_rto_rate_smooth", "cust_rto_rate_smooth"]:
+        f[c] = f[c].round(2)
+    f["pin_known_outcomes"] = np.minimum(f["pin_known_outcomes"], cfg["count_cap"])
 
     meta = df[["order_id", "order_ts", "customer_id", "payment_method", "is_rto", "final_status"]]
     out = pd.concat([meta, f[FEATURES]], axis=1)

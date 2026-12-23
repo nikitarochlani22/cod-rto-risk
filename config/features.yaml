@@ -1,16 +1,16 @@
 # Feature settings (week 4). Every history feature is point-in-time:
 # only earlier COD orders that MATURED before this order (order time + mature_days) are used.
 mature_days: 16                 # = longest label delay (config/split.yaml); deliveries and RTOs counted equally
-industry_prior_rto: 0.25        # used before enough history exists
-smoothing:                      # k = how many "pseudo-orders" of the parent rate are blended in
-  global_from_industry: 500
-  tier_from_global: 200
+industry_prior_rto: 0.25        # fixed prior (industry: COD RTO 20-30%)
+tier_prior_rto: {1: 0.16, 2: 0.28, 3: 0.39}   # fixed priors: sample tier ratios (1 : 1.76 : 2.42) scaled so a 45/35/20 tier mix averages 25%
+smoothing:                      # k = how many "pseudo-orders" of the fixed/parent rate are blended in
   district_from_tier: 50
   pincode_from_district: 20
   courier_pincode_from_pincode: 20
   courier_tier_from_tier: 50
-  customer_from_global: 3
+  customer_from_prior: 3
 device_window_days: 7
+count_cap: 30                   # pincode history counts are capped: beyond 30 outcomes the rate is trustworthy anyway
 short_address_chars: 12
 junk_words: [".", "xyz", "home", "call me", "near station", "na", "ghar", "same", "abc", "test address"]
 keyboard_patterns: "asdf|qwer|qwe |zxcv|sdf|hjkl|aaaa|jjjj|kkkk"
