@@ -38,7 +38,7 @@ features:
   addr_hinglish:       {group: address, known_at: checkout, source: address, direction: none, lr: true, why: "Style only (lift 1.05); kept so fairness can be checked, never used as a penalty rule"}
 
   # ---------- velocity (earlier orders only)
-  log_mins_since_prev_order:        {group: velocity, known_at: past_orders, source: customer orders, direction: "-", lr: true, why: "Repeat within 60 min: 62.4% RTO"}
+  log_mins_since_prev_order:        {group: velocity, known_at: past_orders, source: customer orders, direction: "-", lr: false, why: "Repeat within 60 min: 62.4% RTO. Not in LR: 0.99 correlated with the device version, which flipped its sign"}
   orders_last_24h:                  {group: velocity, known_at: past_orders, source: customer orders, direction: "+", lr: true, why: "Bursts of orders from one customer"}
   log_mins_since_prev_device_order: {group: velocity, known_at: past_orders, source: device orders, direction: "-", lr: true, why: "Rapid orders from one device across accounts"}
   accounts_on_device_total:         {group: velocity, known_at: past_orders, source: device_id, direction: "+", lr: true, why: "2+ accounts on a device: ~53% RTO"}
