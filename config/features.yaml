@@ -1,0 +1,20 @@
+# Feature settings (week 4). Every history feature is point-in-time:
+# only earlier COD orders that MATURED before this order (order time + mature_days) are used.
+mature_days: 16                 # = longest label delay (config/split.yaml); deliveries and RTOs counted equally
+industry_prior_rto: 0.25        # used before enough history exists
+smoothing:                      # k = how many "pseudo-orders" of the parent rate are blended in
+  global_from_industry: 500
+  tier_from_global: 200
+  district_from_tier: 50
+  pincode_from_district: 20
+  courier_pincode_from_pincode: 20
+  courier_tier_from_tier: 50
+  customer_from_global: 3
+device_window_days: 7
+short_address_chars: 12
+junk_words: [".", "xyz", "home", "call me", "near station", "na", "ghar", "same", "abc", "test address"]
+keyboard_patterns: "asdf|qwer|qwe |zxcv|sdf|hjkl|aaaa|jjjj|kkkk"
+hinglish_pattern: "\\b(?:ke paas|ke saamne|ke peeche|krke|wala|wali|se left)\\b"
+landmark_pattern: "\\b(?:near|opp|opposite|behind|ke paas|ke saamne|ke peeche)\\b"
+house_marker_pattern: "\\b(?:h ?no|flat|house|plot|room)\\b|\\d+[-/]\\w"
+forbidden_inputs: [delivery_attempts, rto_reason, outcome_known_at, final_status, is_rto]
