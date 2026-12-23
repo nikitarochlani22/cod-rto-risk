@@ -159,3 +159,21 @@ past_policy:                    # the crude rule the company used before this pr
   max_cod_value: 3000           # orders above Rs 3,000 cannot use COD
   switch_to_prepaid_rate: 0.40  # blocked customers who pay online instead (same as A5 in costs.yaml)
   source: "Assumption: a typical manual rule. Switch rate matches costs.yaml A5 accept_rate."
+
+validation:                     # checks the generated data must pass (gate 1)
+  ranges:                       # [low, high]; source in the comment
+    cod_rto: [0.20, 0.30]                 # industry 20-30%; sample 28%
+    prepaid_rto: [0.015, 0.035]           # industry 2-3%
+    cod_share: [0.58, 0.67]               # industry 60-65%
+    tier3_vs_tier1: [1.5, 3.0]            # sample 0.518 / 0.214 = 2.4
+    junk_vs_complete: [2.0, 3.0]          # sample 0.603 / 0.236 = 2.6
+    meta_vs_direct: [1.2, 1.6]            # sample 0.309 / 0.226 = 1.4
+    complete_address_share: [0.67, 0.76]  # sample 0.716
+    junk_address_share: [0.05, 0.11]      # sample 0.079
+    meta_share: [0.34, 0.42]              # sample 0.384
+    one_time_customer_share: [0.60, 0.80] # sample 0.75 over 6 months
+    oracle_auc: [0.70, 0.85]              # published RTO models score ~0.70-0.80
+  signal_check:
+    train_before: "2026-04-01"            # simple model: train on earlier months, test on later
+    test_gap_days: 14
+    min_auc: 0.60                         # must be clearly learnable
