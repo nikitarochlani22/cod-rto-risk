@@ -48,3 +48,17 @@ def test_history_never_counts_the_order_itself(data):
     first = f.groupby("customer_id").cumcount() == 0
     assert (f.loc[first, "cust_known_outcomes"] == 0).all()
     assert (f.loc[first, "cust_prior_orders"] == 0).all()
+
+
+
+def test_manifest_matches_feature_list():
+    """Every feature has a manifest entry (and nothing extra), so the documentation cannot go stale."""
+    import yaml
+    with open(ROOT / "config" / "feature_manifest.yaml", encoding="utf-8") as fh:
+        manifest = yaml.safe_load(fh)
+    documented = set(manifest["features"])
+    assert documented == set(FEATURES), (
+        f"missing from manifest: {set(FEATURES) - documented} | not built: {documented - set(FEATURES)}")
+    for name, entry in manifest["features"].items():
+        assert entry["known_at"] in {"checkout", "past_orders", "matured_history", "reference"}, name
+    assert not set(manifest["excluded"]) & set(FEATURES), "an excluded column is still a feature"

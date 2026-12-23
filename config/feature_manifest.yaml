@@ -1,0 +1,75 @@
+# Feature manifest: every model input, what it captures, when it is known, and why it is in or out.
+# known_at: checkout = from the order itself; past_orders = earlier orders (always known);
+#           matured_history = earlier COD orders at least 16 days old (outcome known); reference = static tables.
+# direction: expected effect on RTO risk (+ up, - down, mixed).
+# lr: used by logistic regression (false = only tree models, e.g. to avoid overlap).
+
+features:
+  # ---------- order basics
+  tier:                {group: order, known_at: reference, source: typed_pincode, direction: "+", lr: true, why: "Tier 3 RTO 35.6% vs tier 1 17.3% (IV 0.146)"}
+  urban:               {group: order, known_at: reference, source: typed_pincode, direction: "-", lr: true, why: "Urban pincodes are easier to deliver to"}
+  distance_km:         {group: order, known_at: checkout, source: warehouse + pincode, direction: "+", lr: true, why: "Longer journeys, more failure points"}
+  promised_days:       {group: order, known_at: checkout, source: promised_days, direction: "+", lr: false, why: "Strong (4 days: 35.9%) but 0.74 correlated with tier and distance"}
+  log_order_value:     {group: order, known_at: checkout, source: order_value, direction: "+", lr: true, why: "Mild rise with value; log tames the long tail"}
+  num_items:           {group: order, known_at: checkout, source: num_items, direction: "+", lr: true, why: "Weak; kept for interactions with multi_size"}
+  multi_size:          {group: order, known_at: checkout, source: multi_size, direction: "+", lr: true, why: "Same item in several sizes: 37.8% RTO"}
+  hour:                {group: order, known_at: checkout, source: order_ts, direction: mixed, lr: false, why: "Lets trees find their own night window"}
+  night_1_4:           {group: order, known_at: checkout, source: order_ts, direction: "+", lr: true, why: "1-4 am orders: 31.4% RTO"}
+  category:            {group: order, known_at: checkout, source: category, direction: mixed, lr: true, why: "Fashion/footwear ~31% vs beauty/home ~18% (IV 0.110)"}
+  utm_source:          {group: order, known_at: checkout, source: utm_source, direction: mixed, lr: true, why: "Meta ads 27.5% vs direct 19.5%"}
+  courier:             {group: order, known_at: checkout, source: courier, direction: mixed, lr: true, why: "Weak alone; matters through courier x pincode / tier rates"}
+
+  # ---------- account
+  log_account_age_days: {group: account, known_at: checkout, source: account_created, direction: "-", lr: true, why: "Older accounts are safer"}
+  new_account_30d:     {group: account, known_at: checkout, source: account_created, direction: "+", lr: true, why: "New accounts: 29.1% vs 21.8%"}
+  guest_checkout:      {group: account, known_at: checkout, source: guest_checkout, direction: "+", lr: true, why: "Guest checkout: 33.3% RTO"}
+  phone_valid:         {group: account, known_at: checkout, source: phone_valid, direction: "-", lr: true, why: "Invalid phone: 39.8% RTO (rare, strong)"}
+
+  # ---------- address text
+  addr_len:            {group: address, known_at: checkout, source: address, direction: "-", lr: true, why: "Short addresses are often incomplete"}
+  addr_n_words:        {group: address, known_at: checkout, source: address, direction: "-", lr: true, why: "More detail, easier delivery"}
+  addr_has_number:     {group: address, known_at: checkout, source: address, direction: "-", lr: true, why: "No number: 34.2% vs 20.0% (IV 0.122)"}
+  addr_digit_ratio:    {group: address, known_at: checkout, source: address, direction: "-", lr: true, why: "Share of digits (house/flat numbers)"}
+  addr_short:          {group: address, known_at: checkout, source: address, direction: "+", lr: true, why: "Under 12 characters: 48.2% RTO"}
+  addr_junk_word:      {group: address, known_at: checkout, source: address, direction: "+", lr: true, why: "Junk words ('xyz', 'home'): 48.0% RTO"}
+  addr_keyboard_mash:  {group: address, known_at: checkout, source: address, direction: "+", lr: true, why: "'asdf', 'qwerty': 47.8% RTO"}
+  addr_has_landmark:   {group: address, known_at: checkout, source: address, direction: mixed, lr: true, why: "Landmark-only addresses vs landmark plus number"}
+  addr_has_house_marker: {group: address, known_at: checkout, source: address, direction: "-", lr: true, why: "'H No', 'Flat', '12/3' patterns"}
+  addr_hinglish:       {group: address, known_at: checkout, source: address, direction: none, lr: true, why: "Style only (lift 1.05); kept so fairness can be checked, never used as a penalty rule"}
+
+  # ---------- velocity (earlier orders only)
+  log_mins_since_prev_order:        {group: velocity, known_at: past_orders, source: customer orders, direction: "-", lr: true, why: "Repeat within 60 min: 62.4% RTO"}
+  orders_last_24h:                  {group: velocity, known_at: past_orders, source: customer orders, direction: "+", lr: true, why: "Bursts of orders from one customer"}
+  log_mins_since_prev_device_order: {group: velocity, known_at: past_orders, source: device orders, direction: "-", lr: true, why: "Rapid orders from one device across accounts"}
+  accounts_on_device_total:         {group: velocity, known_at: past_orders, source: device_id, direction: "+", lr: true, why: "2+ accounts on a device: ~53% RTO"}
+  accounts_on_device_7d:            {group: velocity, known_at: past_orders, source: device_id, direction: "+", lr: true, why: "Recent multi-account activity"}
+  addr_changed_vs_prev:             {group: velocity, known_at: past_orders, source: customer addresses, direction: "+", lr: true, why: "Changed address: 29.2% (mild)"}
+  cust_distinct_addresses:          {group: velocity, known_at: past_orders, source: customer addresses, direction: "+", lr: true, why: "Many addresses for one customer"}
+
+  # ---------- customer history (matured outcomes)
+  cust_prior_orders:    {group: customer_history, known_at: past_orders, source: customer orders, direction: "-", lr: true, why: "Loyal repeat buyers are safer (repeat later 21.3%)"}
+  cust_known_outcomes:  {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "-", lr: true, why: "How much history supports the customer rate"}
+  cust_known_rtos:      {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "+", lr: true, why: "Past RTOs 0/1/2+: 24.0/33.8/47.4%"}
+  cust_rto_rate_smooth: {group: customer_history, known_at: matured_history, source: is_rto of matured orders, direction: "+", lr: true, why: "Smoothed to the global rate (k=3)"}
+
+  # ---------- location history (matured outcomes, smoothed chain)
+  tier_rto_rate:               {group: location_history, known_at: matured_history, source: tier, direction: "+", lr: false, why: "Parent rate for the chain; overlaps tier"}
+  dist_rto_rate_smooth:        {group: location_history, known_at: matured_history, source: district, direction: "+", lr: true, why: "District risk, smoothed to tier (k=50)"}
+  pin_rto_rate_smooth:         {group: location_history, known_at: matured_history, source: typed_pincode, direction: "+", lr: true, why: "Top single feature (AUC 0.62); smoothed to district (k=20)"}
+  pin_known_outcomes:          {group: location_history, known_at: matured_history, source: typed_pincode, direction: "-", lr: true, why: "Thin pincodes are rural and riskier; tells the model how far to trust the rate"}
+  courier_pin_rto_rate_smooth: {group: location_history, known_at: matured_history, source: courier + pincode, direction: "+", lr: true, why: "Courier problems in specific pincodes; smoothed to pincode (k=20)"}
+  courier_tier_rto_rate_smooth: {group: location_history, known_at: matured_history, source: courier + tier, direction: "+", lr: true, why: "Courier performance by tier; catches regional partner failures"}
+
+excluded:
+  delivery_attempts:   {reason: "Post-dispatch: known only after shipping. Alone scores AUC 0.87 (> ceiling 0.79)."}
+  rto_reason:          {reason: "Post-dispatch, and only present for RTOs: gives away the label."}
+  outcome_known_at:    {reason: "Only used to time history; as an input it reveals RTO (slower) vs delivered."}
+  final_status:        {reason: "The label itself."}
+  is_rto:              {reason: "The label itself."}
+  customer_all_time_rto_rate: {reason: "Uses future orders and the order itself: AUC 0.98 (target leakage)."}
+  weekday:             {reason: "No signal (all days ~24.5%, IV 0.000)."}
+  coupon_used:         {reason: "No signal (IV 0.001)."}
+  discount_pct:        {reason: "No signal (IV 0.010)."}
+  raw_city_or_pincode: {reason: "Too many values to one-hot; captured by smoothed rates instead."}
+  order_ts_month:      {reason: "Raw time would let the model memorise periods instead of learning behaviour."}
+  customer_id / device_id / order_id: {reason: "Identifiers, not behaviour."}
