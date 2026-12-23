@@ -150,3 +150,12 @@ labels:
     meta_ads_odds_ratio: 1.60   # was 1.30: a new ad campaign brings lower-quality traffic
     courier: Shadowfax
     courier_tier3_multiplier: 1.60   # this courier's tier-3 partner starts failing
+    
+past_policy:                    # the crude rule the company used before this project (creates selection bias)
+  start: "2025-07-01"           # rule active from this date
+  learn_window: ["2025-04-01", "2025-06-30"]   # blacklist built from COD outcomes known in this window
+  min_orders: 3                 # crude: pincodes with only 3 orders can be blacklisted
+  blacklist_top_share: 0.10     # worst 10% of qualifying pincodes by observed RTO rate
+  max_cod_value: 3000           # orders above Rs 3,000 cannot use COD
+  switch_to_prepaid_rate: 0.40  # blocked customers who pay online instead (same as A5 in costs.yaml)
+  source: "Assumption: a typical manual rule. Switch rate matches costs.yaml A5 accept_rate."

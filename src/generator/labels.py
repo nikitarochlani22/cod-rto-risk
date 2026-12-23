@@ -83,30 +83,26 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
           + ln(pOR["tier3"]) * (o["tier"] == 3).to_numpy()
           + o["home_pincode"].map(pin_eff).to_numpy())
 
+    # --- potential outcomes: what WOULD happen under COD and under prepaid.
+    #     One shared random number u per order, so the two outcomes are consistent
+    #     (an order that is delivered as COD is also delivered as prepaid).
     is_cod = (o["payment_method"] == "COD").to_numpy()
     b0_cod = _solve_intercept(x[is_cod], cfg["target_cod_rto"])
     b0_pre = _solve_intercept(xp[~is_cod], cfg["target_prepaid_rto"])
-    logit = np.where(is_cod, b0_cod + x, b0_pre + xp)
-    p_true = 1 / (1 + np.exp(-logit))
-    is_rto = (rng.random(n) < p_true).astype(int)
+    p_cod = 1 / (1 + np.exp(-(b0_cod + x)))
+    p_pre = 1 / (1 + np.exp(-(b0_pre + xp)))
+    u = rng.random(n)
 
-    # when the outcome becomes known
+    # timing and post-dispatch details for both possible outcomes (drawn once)
     lo, hi = cfg["delivered_extra_days"]
     deliv_days = o["promised_days"] + rng.integers(lo, hi + 1, n)
     r_lo, r_hi = cfg["rto_days"]
     rto_days = rng.integers(r_lo, r_hi + 1, n)
-    days = np.where(is_rto == 1, rto_days, deliv_days)
-    known_at = o["order_ts"] + pd.to_timedelta(days, unit="D") + pd.to_timedelta(rng.integers(0, 600, n), unit="m")
+    extra_min = pd.to_timedelta(rng.integers(0, 600, n), unit="m")
 
-    snapshot = pd.Timestamp(cfg["snapshot"])
-    true_status = np.where(is_rto == 1, "RTO", "DELIVERED")
-    status = np.where(known_at > snapshot, "IN_TRANSIT", true_status)
-
-    # post-dispatch details (known only after shipping -> leakage traps, never model inputs)
     pdc = cfg["post_dispatch"]
-    attempts = np.where(is_rto == 1,
-                        rng.choice([1, 2, 3], size=n, p=pdc["rto_attempts_p"]),
-                        rng.choice([1, 2, 3], size=n, p=pdc["delivered_attempts_p"]))
+    att_rto = rng.choice([1, 2, 3], size=n, p=pdc["rto_attempts_p"])
+    att_del = rng.choice([1, 2, 3], size=n, p=pdc["delivered_attempts_p"])
     reasons = list(pdc["rto_reason_weights"])
     W = np.tile([pdc["rto_reason_weights"][r] for r in reasons], (n, 1))
     cond = {"junk_address": (o["address_type"] == "junk").to_numpy(),
@@ -119,20 +115,40 @@ def make_labels(orders, customers, addresses, cfg, night_cfg, festive_windows, r
             W[cond[name], reasons.index(r)] *= mult
     W /= W.sum(axis=1, keepdims=True)
     pick = (rng.random(n)[:, None] > np.cumsum(W, axis=1)).sum(axis=1)
-    rto_reason = np.where(is_rto == 1, np.array(reasons)[np.minimum(pick, len(reasons) - 1)], None)
-    pending = status == "IN_TRANSIT"
-    attempts = np.where(pending, np.nan, attempts)
-    rto_reason = np.where(pending, None, rto_reason)
 
     labels = pd.DataFrame({
         "order_id": o["order_id"],
-        "p_true": p_true.round(4),
-        "is_rto_true": is_rto,
-        "true_status": true_status,
-        "outcome_known_at": known_at,
-        "final_status": status,            # what the platform sees at the snapshot
-        "delivery_attempts": attempts,     # post-dispatch (leakage trap)
-        "rto_reason": rto_reason,          # post-dispatch (leakage trap)
+        "p_cod": p_cod.round(4),                     # true RTO probability if paid by COD
+        "p_prepaid": p_pre.round(4),                 # true RTO probability if prepaid
+        "rto_if_cod": (u < p_cod).astype(int),
+        "rto_if_prepaid": (u < p_pre).astype(int),
+        "known_if_rto": o["order_ts"] + pd.to_timedelta(rto_days, unit="D") + extra_min,
+        "known_if_delivered": o["order_ts"] + pd.to_timedelta(deliv_days, unit="D") + extra_min,
+        "attempts_if_rto": att_rto,
+        "attempts_if_delivered": att_del,
+        "reason_if_rto": np.array(reasons)[np.minimum(pick, len(reasons) - 1)],
     })
+    labels = realize(labels, o["payment_method"].to_numpy(), cfg["snapshot"])
     info = {"b0_cod": round(b0_cod, 3), "b0_prepaid": round(b0_pre, 3)}
     return labels, info
+
+
+def realize(labels, payment_method, snapshot):
+    """Fill in the actual outcome for the payment method the order really used.
+
+    Called once by make_labels, and again by the past policy after it forces
+    some COD orders to prepaid.
+    """
+    lab = labels.copy()
+    is_cod = np.asarray(payment_method) == "COD"
+    is_rto = np.where(is_cod, lab["rto_if_cod"], lab["rto_if_prepaid"])
+    lab["p_true"] = np.where(is_cod, lab["p_cod"], lab["p_prepaid"])
+    lab["is_rto_true"] = is_rto
+    lab["true_status"] = np.where(is_rto == 1, "RTO", "DELIVERED")
+    lab["outcome_known_at"] = lab["known_if_rto"].where(is_rto == 1, lab["known_if_delivered"])
+    pending = (lab["outcome_known_at"] > pd.Timestamp(snapshot)).to_numpy()
+    lab["final_status"] = np.where(pending, "IN_TRANSIT", lab["true_status"])
+    attempts = np.where(is_rto == 1, lab["attempts_if_rto"], lab["attempts_if_delivered"]).astype(float)
+    lab["delivery_attempts"] = np.where(pending, np.nan, attempts)                     # post-dispatch (leakage trap)
+    lab["rto_reason"] = np.where((is_rto == 1) & ~pending, lab["reason_if_rto"], None)  # post-dispatch (leakage trap)
+    return lab
