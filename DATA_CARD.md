@@ -58,3 +58,39 @@
 - The sample is small (1,969 orders) and partly synthetic; its effects are starting points, tuned in week 2.
 - Tier lists are a simplification of real city classifications.
 - No public dataset of real Indian COD orders with RTO outcomes exists; the main data is semi-synthetic.
+
+## Generated dataset (week 2)
+
+Built by `python -m src.generator.run` (seed 20261222, ~25 s). Same seed → identical data.
+
+| File | Rows | Columns | Purpose |
+|---|---|---|---|
+| `data/generated/orders_logged.parquet` | 549,235 | 29 | What the company's database contains. All modelling uses this file. |
+| `data/generated/orders_oracle.parquet` | 571,827 | 52 | Every order, including abandoned ones, with hidden truth. Grading and audits only. |
+| `data/generated/blacklist.parquet` | 384 | 3 | Pincodes blocked by the past COD rule. |
+
+Column roles: see `reports/generated_columns.md`. Calibration results: see `reports/calibration_report.md`.
+
+### How it is built
+1. **Customers (400,000):** home pincode by tier (45/35/20%), hidden type (genuine 75%, impulsive 15%, multi-app 7%, prank 3%), account age, shared devices, guest checkout, invalid phones.
+2. **Addresses:** complete / no house number / junk, shifted by tier and customer type; Hinglish landmarks; keyboard-mash junk; rare pincode typos.
+3. **Orders (571,827):** 18 months (Apr 2025 – Sep 2026), evening peak, festive spikes (Diwali ×2.2), real Flipkart products and prices, COD 64% (higher in tier 3), UTM sources, couriers, nearest of 4 warehouses, duplicate orders, address changes.
+4. **Labels:** logistic formula of documented odds ratios (`config/generator_config.yaml` → `labels`). Hidden pincode and courier×pincode effects plus noise, so even a perfect model reaches only AUC ≈ 0.78. Both potential outcomes (if COD / if prepaid) are kept in the oracle. RTO known 7–15 days after the order; orders unresolved at the snapshot (30 Sep 2026) are IN_TRANSIT.
+5. **Post-dispatch columns:** `delivery_attempts`, `rto_reason`. Realistic but known only after shipping → leakage traps (`delivery_attempts` alone scores AUC 0.87, above the ceiling).
+6. **Drift from Jul 2026:** Meta ads risk ×1.3 → ×1.6; Shadowfax tier-3 deliveries ×1.6 worse.
+7. **Past COD-blocking policy (from Jul 2025):** worst 10% of pincodes (judged on ≥3 orders) plus orders above ₹3,000 → COD blocked; 40% pay prepaid, 60% abandon. Creates selection bias for Audit #2.
+
+### Gate 1 results
+- 11/11 calibration checks pass (COD RTO 24.3%, prepaid 2.5%, tier 3 = 2.3× tier 1, junk = 2.5× complete, Meta share 38%, …).
+- Signal check: a simple logistic regression on visible columns scores AUC 0.679 vs oracle ceiling 0.787 → learnable, not too easy.
+
+### Known effects of the past policy (measured with the oracle)
+- Blacklisted pincodes looked like 74% RTO; their true COD RTO is 35% (small-sample bad luck).
+- Logged data shows 3.5% RTO there (only forced-prepaid orders remain), 10× lower than the truth.
+- 11% of blacklisted pincodes have average or lower true risk.
+- 22,592 orders abandoned; 0 COD orders above ₹3,000 after the rule.
+
+### Limitations
+- All behaviour rules are assumptions calibrated to one small, partly synthetic sample and public industry figures; real platforms will differ.
+- Effects are fixed by design, so models can recover them more cleanly than real data allows.
+- Customer responses to the 5 actions (week 6) are simulated, not observed.
