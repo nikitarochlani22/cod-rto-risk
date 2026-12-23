@@ -1,0 +1,17 @@
+label_delay_days: 16
+splits:
+  train:
+  - '2025-04-01'
+  - '2026-01-31'
+  val:
+  - '2026-02-17'
+  - '2026-04-30'
+  test:
+  - '2026-05-17'
+  - '2026-09-14'
+rules:
+- train only on COD orders with known labels
+- history features are built on the full timeline before splitting
+- gap = longest label delay, so every train/val label is known before the next period
+  starts
+- 'orders after the test end are excluded: their RTO outcomes are not all known yet'
