@@ -1,0 +1,38 @@
+# How each HIDDEN customer type really reacts to each action. Used ONLY by the simulator
+# (src/decision/simulator.py) to grade decisions. The decision engine never reads this file:
+# it only knows the average reactions in config/costs.yaml.
+#
+# For each action and type:
+#   go_if_deliver : share who go ahead when the order WOULD be delivered under COD
+#   go_if_rto     : share who go ahead when the order WOULD come back under COD
+#                   (people about to refuse the parcel are more likely to drop out)
+#   still_rto     : share of those who go ahead and would have refused, who still refuse
+# A3 (UPI discount) and A5 (prepaid) send the order prepaid; its outcome is then the
+# oracle's prepaid outcome. All values are ASSUMPTIONS, set so that the average over the
+# customer mix lands near the engine's assumptions in costs.yaml (checked in notebook 06).
+seed: 6
+A1_allow_cod:
+  genuine:   {go_if_deliver: 1.00, go_if_rto: 1.00, still_rto: 1.00}
+  impulsive: {go_if_deliver: 1.00, go_if_rto: 1.00, still_rto: 1.00}
+  multi_app: {go_if_deliver: 1.00, go_if_rto: 1.00, still_rto: 1.00}
+  prank:     {go_if_deliver: 1.00, go_if_rto: 1.00, still_rto: 1.00}
+A2_confirmation:          # genuine buyers confirm; duplicate and prank orders often go unconfirmed
+  genuine:   {go_if_deliver: 0.98, go_if_rto: 0.90, still_rto: 0.80}
+  impulsive: {go_if_deliver: 0.97, go_if_rto: 0.80, still_rto: 0.75}
+  multi_app: {go_if_deliver: 0.97, go_if_rto: 0.55, still_rto: 0.70}
+  prank:     {go_if_deliver: 0.95, go_if_rto: 0.40, still_rto: 0.90}
+A3_upi_discount:          # switch = pays online (prepaid outcome); stay = COD; rest abandon
+  genuine:   {switch: 0.40, stay: 0.57}
+  impulsive: {switch: 0.30, stay: 0.62}
+  multi_app: {switch: 0.30, stay: 0.62}
+  prank:     {switch: 0.05, stay: 0.80}
+A4_partial_advance:       # paying Rs 99 up front: genuine buyers mostly pay, pranksters almost never
+  genuine:   {go_if_deliver: 0.85, go_if_rto: 0.75, still_rto: 0.45}
+  impulsive: {go_if_deliver: 0.80, go_if_rto: 0.55, still_rto: 0.45}
+  multi_app: {go_if_deliver: 0.80, go_if_rto: 0.50, still_rto: 0.40}
+  prank:     {go_if_deliver: 0.40, go_if_rto: 0.08, still_rto: 0.60}
+A5_prepaid_only:
+  genuine:   {go_if_deliver: 0.50, go_if_rto: 0.40}
+  impulsive: {go_if_deliver: 0.35, go_if_rto: 0.25}
+  multi_app: {go_if_deliver: 0.35, go_if_rto: 0.20}
+  prank:     {go_if_deliver: 0.10, go_if_rto: 0.02}

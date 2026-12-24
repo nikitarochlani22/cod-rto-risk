@@ -60,6 +60,10 @@ actions:
     prepaid_rto_rate: 0.03
     accept_range: [0.25, 0.60]
 
+lost_customer:
+    cost_per_abandon: 100      # future profit lost when a customer walks away at checkout (assumption)
+    range: [0, 300]
+
 sources:
   - "COD share 60-65% of Indian e-commerce orders: Razorpay (citing ET Prime Research 2024)"
   - "RTO 20-25%, up to 40% in fashion/footwear: Shiprocket"
