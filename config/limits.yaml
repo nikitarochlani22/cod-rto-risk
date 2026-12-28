@@ -1,0 +1,8 @@
+# Business-limit prices for the decision engine (src/decision/limits.py), tuned on VALIDATION
+# (notebook 06, cell L2) for: at most 5% of customers lost, at most 15% of tier-3 orders strict.
+# Used by later notebooks and by the API. Re-tune if costs, reactions or the model change.
+lam_abandon: 150        # Rs per customer the engine expects to lose
+lam_tier3: 100          # Rs per strict action (Rs 99 advance / prepaid only) on a tier-3 order
+max_abandon: 0.05
+max_tier3_strict: 0.15
+recommended_max_abandon: 0.045   # safety margin for deployment (test landed at 5.2% vs the 5% target)
