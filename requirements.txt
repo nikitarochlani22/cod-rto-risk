@@ -14,3 +14,6 @@ shap
 lightgbm
 xgboost
 optuna
+fastapi
+uvicorn
+httpx
