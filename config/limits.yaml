@@ -12,3 +12,6 @@ lam_abandon_by_tier:
   1: 150
   2: 213
   3: 219
+
+# Audit #2 part E: share of orders that always get plain COD (unbiased labels + savings baseline)
+holdout_share: 0.05
