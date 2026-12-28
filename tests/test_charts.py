@@ -3,7 +3,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.decision.charts import cost_matrix, strictness_curve
+from src.decision.charts import action_breakdown, cost_matrix, strictness_curve
+from src.decision.simulator import simulate
 from src.decision.economics import load_costs, order_economics
 from src.decision.simulator import load_reactions
 
@@ -29,3 +30,18 @@ def test_stricter_prices_lose_more_customers():
     c = strictness_curve(rng.uniform(0, 0.8, n), np.full(n, 0.03), eco, COSTS, rng.choice([1, 2, 3], n),
                          truth, RX, rng.random((n, 3)), prices=(1000, 300, 0, -300))
     assert c.abandonment.is_monotonic_increasing
+
+
+
+
+def test_action_breakdown_adds_up():
+    rng = np.random.default_rng(1); n = 3000
+    orders = pd.DataFrame({"order_value": rng.uniform(200, 3000, n), "category": "fashion"})
+    eco = order_economics(orders, COSTS)
+    truth = pd.DataFrame({"hidden_type": rng.choice(["genuine", "impulsive", "multi_app", "prank"], n),
+                          "rto_if_cod": rng.random(n) < 0.25, "rto_if_prepaid": rng.random(n) < 0.03})
+    acts = pd.Series(rng.choice(["A1_allow_cod", "A2_confirmation", "A4_partial_advance"], n))
+    bd = action_breakdown(simulate(acts, eco, truth, COSTS, RX), truth)
+    assert bd.loc["A1_allow_cod", "returns_avoided"] == 0
+    assert (bd.returns_avoided == bd.of_which_filtered + bd.of_which_went_ahead).all()
+    assert bd.orders.sum() == n

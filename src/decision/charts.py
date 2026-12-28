@@ -40,3 +40,30 @@ def strictness_curve(p_cod, p_prepaid, eco, costs, tier, truth, reactions, u, la
         rows.append({"price per lost customer": la, "strict share": acts.isin(["A4_partial_advance", "A5_prepaid_only"]).mean(),
                      "non-COD share": (acts != "A1_allow_cod").mean(), **s})
     return pd.DataFrame(rows)
+
+
+def action_breakdown(sim, truth):
+    """What each action really did, order by order, compared with simply allowing COD for the same orders.
+    Uses the oracle's 'would it come back under COD?' (truth.rto_if_cod). Per action:
+      orders, would_return_if_cod   : how many of these orders would have come back under plain COD
+      walked_away_bad / _good       : customers who left, split by whether their order would have come back
+      shipped_returned              : orders that were shipped and still came back
+      returns_avoided               : would_return_if_cod - shipped_returned
+      of_which_filtered             : avoided because a would-be-returner walked away before shipping
+      of_which_went_ahead           : avoided although the customer went ahead: they paid online (A3/A5) or,
+                                      having confirmed / paid Rs 99, accepted the parcel"""
+    bad = truth.rto_if_cod.to_numpy().astype(bool)
+    d = pd.DataFrame({"action": sim.action.to_numpy(), "bad": bad, "left": ~sim.proceed.to_numpy(),
+                      "returned": sim.returned.to_numpy()})
+    g = d.groupby("action")
+    out = pd.DataFrame({
+        "orders": g.size(),
+        "would_return_if_cod": g.bad.sum(),
+        "walked_away_bad": g.apply(lambda x: (x.left & x.bad).sum()),
+        "walked_away_good": g.apply(lambda x: (x.left & ~x.bad).sum()),
+        "shipped_returned": g.returned.sum(),
+    })
+    out["returns_avoided"] = out.would_return_if_cod - out.shipped_returned
+    out["of_which_filtered"] = out.walked_away_bad
+    out["of_which_went_ahead"] = out.returns_avoided - out.walked_away_bad
+    return out
