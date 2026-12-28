@@ -95,3 +95,70 @@ def old_rule_vs_engine(features_blocked, truth, p_cod, p_prepaid, costs, reactio
                   "returns per 1,000": sm["rtos_per_1000"]}
     mix = acts["our engine + limits"].value_counts(normalize=True)
     return pd.DataFrame(out).T, mix
+
+
+# ---------------------------------------------------------------- Parts C-E
+def in_fit_periods(ts, split):
+    """True for timestamps inside the train or validation period (the data the final model learned from)."""
+    ts = pd.to_datetime(ts)
+    inside = lambda a, b: (ts >= pd.Timestamp(a)) & (ts < pd.Timestamp(b) + pd.Timedelta(days=1))
+    return inside(*split["train"]) | inside(*split["val"])
+
+
+def segment_of(orders, oracle, blacklist):
+    """'blacklist_pincode', 'high_value' (over Rs 3,000) or 'normal', same order as the old rule checked them."""
+    m = orders[["order_id"]].merge(oracle[["order_id", "typed_pincode", "order_value"]], on="order_id", how="left")
+    s = np.where(m.typed_pincode.isin(blacklist), "blacklist_pincode",
+                 np.where(m.order_value > 3000, "high_value", "normal"))
+    return pd.Series(s, index=orders.index, name="segment")
+
+
+def ipw_weights(fit, oracle, blacklist, split, cap=20.0):
+    """Part C. Propensity = share of the orders that WANTED COD in a segment (train + val periods) that ended up
+    as labelled COD training rows. Each training row is weighted 1 / propensity (capped, mean 1), so the
+    segments the old rule mostly hid count as much as they really were. Returns (weights, propensity table)."""
+    seg_fit = segment_of(fit, oracle, blacklist)
+    wanted = oracle[(oracle.intended_payment == "COD") & in_fit_periods(oracle.order_ts, split)]
+    seg_wanted = segment_of(wanted, oracle, blacklist)
+    prop = pd.DataFrame({"wanted COD": seg_wanted.value_counts(), "labelled COD rows": seg_fit.value_counts()})
+    prop["propensity"] = prop["labelled COD rows"] / prop["wanted COD"]
+    w = (1 / seg_fit.map(prop.propensity)).clip(upper=cap)
+    return w / w.mean(), prop
+
+
+def exploration_rows(feats, blocked, split, share, seed=0):
+    """Part D. Simulated exploration: a random `share` of the orders the old rule blocked in the train + val
+    periods are let through with COD, so they become labelled COD rows (label = rto_if_cod, from the oracle).
+    Only blocked orders that have a features row can be added (the ones who paid online: a fair sample, B3),
+    so we draw from them, as many as share x ALL blocked orders. Returns (rows to add, the explored orders)."""
+    b = blocked[in_fit_periods(blocked.order_ts, split)]
+    n = int(round(share * len(b)))
+    pool = feats.merge(b[["order_id", "rto_if_cod"]], on="order_id")
+    rows = pool.sample(n, random_state=seed)
+    rows = rows.assign(is_rto=rows.rto_if_cod.astype(float), payment_method="COD").drop(columns="rto_if_cod")
+    return rows, b.sample(n, random_state=seed)
+
+
+def holdout(actions, share=0.05, seed=7):
+    """Part E. A random `share` of orders get plain COD (A1) whatever the engine says, so the company keeps
+    seeing what plain COD does at every risk level. Returns (new actions, holdout mask)."""
+    h = np.random.default_rng(seed).random(len(actions)) < share
+    return actions.where(~h, "A1_allow_cod"), pd.Series(h, index=actions.index)
+
+
+def label_coverage(risk, sim, truth, hold, n_bins=10):
+    """Part E. Per risk decile: what the company would see after running the engine. 'plain COD seen' = share
+    of orders shipped with plain COD (A1), the only clean label for retraining the risk model; 'any COD seen'
+    includes A2 / A4 orders, whose outcome was changed by the action. The holdout's observed return rate is
+    compared with the truth."""
+    d = pd.DataFrame({"decile": pd.qcut(risk, n_bins, labels=range(1, n_bins + 1)), "risk": risk,
+                      "true": truth.rto_if_cod.astype(int).to_numpy(),
+                      "plain": (sim.action == "A1_allow_cod").to_numpy(),
+                      "any_cod": (sim.proceed & ~sim.prepaid).to_numpy(),
+                      "hold": np.asarray(hold), "hold_rto": (np.asarray(hold) & sim.returned.to_numpy())})
+    g = d.groupby("decile", observed=True).agg(orders=("risk", "size"), predicted=("risk", "mean"),
+                                                 true_rto_if_cod=("true", "mean"), plain_cod_seen=("plain", "mean"),
+                                                 any_cod_seen=("any_cod", "mean"), holdout_orders=("hold", "sum"),
+                                                 hold_rto=("hold_rto", "sum"))
+    g["holdout estimate"] = g.hold_rto / g.holdout_orders
+    return g.drop(columns="hold_rto")
