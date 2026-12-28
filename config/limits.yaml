@@ -6,3 +6,9 @@ lam_tier3: 100          # Rs per strict action (Rs 99 advance / prepaid only) on
 max_abandon: 0.05
 max_tier3_strict: 0.15
 recommended_max_abandon: 0.045   # safety margin for deployment (test landed at 5.2% vs the 5% target)
+# Per-tier price per expected lost customer (notebook 08, cell F3, tuned on VALIDATION):
+# keeps EVERY tier within max_abandon, not just the average. Used by the API.
+lam_abandon_by_tier:
+  1: 150
+  2: 213
+  3: 219
