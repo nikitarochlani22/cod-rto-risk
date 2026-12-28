@@ -58,3 +58,16 @@ Predictions are within ~1 point of reality for every tier, so small-town custome
 
 ## Intended use
 A decision-support score for choosing a COD action. Not to be used alone to refuse service: the decision layer weighs the cost of losing a genuine customer, and fairness limits (e.g. tier-3 block rate) apply.
+
+## Fairness (week 7)
+
+Checked on the test period with the simulator (details: `reports/fairness_summary.md`).
+
+- Harsh actions are not biased: honest tier-3 customers get the Rs 99 advance or prepaid-only 0.2% of the time (tier 1: 1.9%).
+- Mild actions are not equal: very safe small-town customers (true risk under 10%) get a WhatsApp or UPI prompt 22% of the time vs 5% in tier-1 cities, because the model leans on area return rates. Removing the tier feature does not change this (pincode and district rates carry the same signal).
+- With different true return rates by tier (17% vs 38%), calibration and equalized odds cannot both hold. The model is calibrated by tier (predicted 17.7 / 24.3 / 35.5% vs actual 17.3 / 25.0 / 37.6%); the decision layer limits harm with a walk-away limit in every tier (prices Rs 150 / 213 / 219, tuned on validation), keeping customers lost at 3.6 / 5.3 / 5.1% for Rs 1,442 per 1,000 orders.
+- First-time and returning customers are treated alike (honest customers given an action: 39% vs 40%).
+
+## Use in production
+
+`src/decision/pipeline.py` refuses missing columns, blank values and impossible tiers, clips numbers to the training range, scores unseen categories, and sends a stable 5% of orders (hash of the order id) to plain COD as a holdout. Since July 2026 the model under-predicts by about 1–2 points (drift): monitor calibration by segment and recalibrate.
