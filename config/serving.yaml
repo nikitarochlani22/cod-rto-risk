@@ -1,0 +1,13 @@
+# Defaults for the website's simple mode (POST /score/simple): the fields a visitor does not type.
+# Distance and promised days are the median by city tier in the generated orders (train + val + test).
+# The time is fixed so that every visitor gets the same answer for the same order.
+order_time: "10:00"
+account_age_days:
+  old_account: 730
+  new_account: 7
+  guest: 0
+distance_km_by_tier: {1: 44, 2: 342, 3: 380}
+promised_days_by_tier: {1: 2, 2: 3, 3: 4}
+categories: [fashion, footwear, accessories, beauty, electronics, home]
+traffic_sources: [meta_ads, google_ads, instagram_organic, influencer, whatsapp_broadcast, direct]
+couriers: [Delhivery, Shadowfax, Xpressbees, Ecom Express, BlueDart]

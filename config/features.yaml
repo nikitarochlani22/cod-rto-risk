@@ -12,8 +12,22 @@ smoothing:                      # k = how many "pseudo-orders" of the fixed/pare
 device_window_days: 7
 count_cap: 30                   # pincode history counts are capped: beyond 30 outcomes the rate is trustworthy anyway
 short_address_chars: 12
-junk_words: [".", "xyz", "home", "call me", "near station", "na", "ghar", "same", "abc", "test address"]
-keyboard_patterns: "asdf|qwer|qwe |zxcv|sdf|hjkl|aaaa|jjjj|kkkk"
+# whole-address junk words: the first 10 come from the assignment sample; the rest are common fake entries
+# added for live traffic (checked: they flag none of the generated training addresses, so features and model are unchanged)
+junk_words: [".", "xyz", "home", "call me", "near station", "na", "ghar", "same", "abc", "test address",
+             "test", "testing", "tst", "demo", "dummy", "fake", "none", "null", "nil", "no address", "address",
+             "abcd", "abcde", "xxx", "xxxx", "asd", "qwe", "hello", "hi", "ok", "n/a", "-", "..", "...", "xyz xyz", "abc abc"]
+# keyboard runs (only counted when the address has no digits); extended for live traffic, same check as above
+keyboard_patterns: "asdf|qwer|qwe |zxcv|sdf|hjkl|aaaa|jjjj|kkkk|abcd|bcde|wxyz|dfgh|fghj|ghjk|uiop|yuio|tyui|rtyu|erty|wert|xcvb|cvbn|vbnm|poiu|lkjh|mnbv|ytre|trew|hgfd|gfds|fdsa|jhgf"
+# random-word check for one-word addresses (src/features/build.py, looks_random): a letter-pair model learnt from
+# every district and state name in the pincode reference plus these common address words; a word scoring below
+# the threshold is treated like keyboard mashing. Checked to flag none of the generated training addresses.
+random_word_threshold: -3.9
+address_words: [road, street, lane, nagar, colony, sector, phase, block, apartment, apartments, society, tower,
+                main, cross, layout, garden, park, enclave, vihar, puram, gaon, ganj, bagh, bazar, market, near,
+                opposite, behind, temple, mandir, masjid, church, school, station, hospital, house, flat, floor,
+                building, white, field, whitefield, green, city, town, village, post, office, district, east, west,
+                north, south, new, old, gali, mohalla, chowk, marg, bus, stand, metro, police, bank, shop, store]
 hinglish_pattern: "\\b(?:ke paas|ke saamne|ke peeche|krke|wala|wali|se left)\\b"
 landmark_pattern: "\\b(?:near|opp|opposite|behind|ke paas|ke saamne|ke peeche)\\b"
 house_marker_pattern: "\\b(?:h ?no|flat|house|plot|room)\\b|\\d+[-/]\\w"

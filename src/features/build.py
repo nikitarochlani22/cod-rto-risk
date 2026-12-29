@@ -7,6 +7,8 @@ Rules
 - Never uses post-dispatch columns (delivery_attempts, rto_reason) as inputs.
 - The same function is used for training and by the API.
 """
+import functools
+import re
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +35,48 @@ FEATURES = NUMERIC + CATEGORICAL
 def load_feature_config():
     with open(ROOT / "config" / "features.yaml", encoding="utf-8") as f:
         return yaml.safe_load(f)
+
+
+# ---------- address helpers ----------
+@functools.lru_cache(maxsize=4)
+def _letter_pairs(words):
+    """Letter-pair (bigram) model of real names: how often each letter follows another."""
+    pairs, starts = {}, {}
+    for w in words:
+        s = "^" + w + "$"
+        for x, y in zip(s, s[1:]):
+            pairs[(x, y)] = pairs.get((x, y), 0) + 1
+            starts[x] = starts.get(x, 0) + 1
+    return pairs, starts
+
+
+def name_likeness(word, words):
+    """Average log-probability of the word's letter pairs under a model of real Indian place names
+    and common address words. Real names score about -2 to -3.5; random typing about -4 to -5."""
+    pairs, starts = _letter_pairs(words)
+    s = "^" + word + "$"
+    return float(np.mean([np.log((pairs.get((x, y), 0) + 0.1) / (starts.get(x, 0) + 2.8)) for x, y in zip(s, s[1:])]))
+
+
+def place_words(pincodes, cfg):
+    """Real words to learn from: every district and state name in the pincode reference, plus common address words."""
+    names = pd.concat([pincodes["district"], pincodes["state"]]).dropna().astype(str).str.lower()
+    words = {w for n in names.unique() for w in re.findall(r"[a-z]+", n) if len(w) >= 3}
+    return tuple(sorted(words | set(cfg.get("address_words", []))))
+
+
+def looks_random(a, words=(), threshold=-3.9):
+    """A one-word address of random letters, such as "jhgfetytugj" or "jkxaxb": 5+ letters only, and either
+    (a run of 4+ consonants and under 20% vowels) or letter pairs that real place names hardly ever use.
+    Added for live traffic; checked to flag none of the generated training addresses."""
+    one = a.str.fullmatch(r"[a-z]{5,}")
+    run = a.str.contains(r"[bcdfghjklmnpqrstvwxz]{4,}")
+    vowels = a.str.count(r"[aeiou]") / a.str.len().clip(lower=1)
+    rule = one & run & (vowels < 0.2)
+    if words:
+        odd = a.where(one, "").map(lambda w: bool(w) and name_likeness(w, words) < threshold)
+        rule = rule | (one & odd.astype(bool))
+    return rule
 
 
 # ---------- point-in-time helpers ----------
@@ -131,7 +175,8 @@ def build_features(orders, pincodes, cfg=None):
     f["addr_digit_ratio"] = n_digits / f["addr_len"].clip(lower=1)
     f["addr_short"] = (f["addr_len"] < cfg["short_address_chars"]).astype(int)
     f["addr_junk_word"] = a.isin(set(cfg["junk_words"])).astype(int)
-    f["addr_keyboard_mash"] = (a.str.contains(cfg["keyboard_patterns"]) & (n_digits == 0)).astype(int)
+    random_word = looks_random(a, place_words(pincodes, cfg), cfg.get("random_word_threshold", -3.9))
+    f["addr_keyboard_mash"] = ((a.str.contains(cfg["keyboard_patterns"]) & (n_digits == 0)) | random_word).astype(int)
     f["addr_has_landmark"] = a.str.contains(cfg["landmark_pattern"]).astype(int)
     f["addr_has_house_marker"] = a.str.contains(cfg["house_marker_pattern"]).astype(int)
     f["addr_hinglish"] = a.str.contains(cfg["hinglish_pattern"]).astype(int)   # style only
@@ -153,7 +198,7 @@ def build_features(orders, pincodes, cfg=None):
     newaddr = (~df.duplicated(["customer_id", "address"])).astype(int)
     f["cust_distinct_addresses"] = newaddr.groupby(df["customer_id"]).cumsum()
 
-    # --- history from MATURED outcomes (point-in-time)
+    # --- history from KNOWN outcomes (point-in-time)
     df["_rto"] = df["is_rto"].fillna(0)
     f["cust_prior_orders"] = df.groupby("customer_id").cumcount()
     m = cfg["mature_days"]

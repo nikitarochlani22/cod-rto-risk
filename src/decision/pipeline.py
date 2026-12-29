@@ -108,7 +108,9 @@ class DecisionPipeline:
         action = action.where(~hold, "A1_allow_cod")
         out = pd.DataFrame({"risk": p, "risk_band": [band(v) for v in p], "prepaid_risk": q, "action": action,
                             "holdout": hold, "gain_vs_cod": [ep.loc[i, a] - ep.loc[i, "A1_allow_cod"] for i, a in action.items()],
-                            "clipped": clipped}, index=X.index)
+                            "clipped": clipped,
+                            "action_values": [{a: float(ep.loc[i, a]) for a in ep.columns} for i in ep.index]},
+                           index=X.index)
         if "order_id" in X.columns:
             out.insert(0, "order_id", X["order_id"].values)
         if explain:

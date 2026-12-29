@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>COD Risk Engine · Nikita Rochlani</title>
+<meta name="description" content="Predicts the return risk of cash-on-delivery orders and picks the most profitable action per order, with business and fairness limits. Semi-synthetic data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%2314161A%22/%3E%3Cpath d=%22M6 10h15l5 6-5 6H6z%22 fill=%22none%22 stroke=%22%237FD6C2%22 stroke-width=%222.5%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="wrap top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F6F5F1" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h13l5 5-5 5H3z"/><path d="M8 12h5"/></svg></span>
+    COD Risk Engine
+    <span id="status" class="status" role="status"><span class="led" aria-hidden="true"></span><span id="status-text">Checking the API…</span></span>
+  </div>
+  <nav class="links" aria-label="Sections">
+    <a href="#try">Try it</a><a href="#how">How it works</a><a href="#results">Results</a><a href="#findings">Findings</a><a href="#ml">Under the hood</a>
+    <a class="gh" href="https://github.com/nikitarochlani22/cod-rto-risk">GitHub</a>
+  </nav>
+</header>
+
+<main>
+<section class="wrap hero">
+  <p class="eyebrow">Indian e-commerce · cash on delivery</p>
+  <h1>Decide how to handle every COD order before it ships.</h1>
+  <p class="lead">The engine predicts each order's return risk and picks the most profitable of five actions, from plain COD to prepaid only, without pushing honest customers away.</p>
+  <div class="grid-4" style="margin-top: 36px">
+    <div class="stat"><b>+₹21,615</b><span>more profit per 1,000 COD orders than allowing all COD</span></div>
+    <div class="stat"><b>−28%</b><span>returns: 251 → 181 per 1,000 orders</span></div>
+    <div class="stat"><b>≤5%</b><span>customers lost in every city tier, big city or small town</span></div>
+    <div class="stat"><b class="warn">72%</b><span>how much the usual "RTOs flagged × cost" formula overstates savings</span></div>
+  </div>
+</section>
+
+<section class="wrap problems" aria-label="The problem">
+  <div class="problem"><span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F6F5F1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>
+    <div><strong>1 in 4 COD parcels comes back</strong><p>The customer refuses it or isn't there. 25.1% of COD orders in the test period.</p></div></div>
+  <div class="problem"><span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F6F5F1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12"/><path d="M6 9h12"/><path d="M14 4c3 0 4 2.5 4 5s-2 5-6 5H7l8 7"/></svg></span>
+    <div><strong>₹228 lost on each return</strong><p>Shipping both ways, COD fees and damaged stock, on an average return.</p></div></div>
+  <div class="problem"><span class="ico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F6F5F1" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><path d="M16 9h6"/><path d="M19 6l3 3-3 3"/></svg></span>
+    <div><strong>Blocking COD drives people away</strong><p>When COD was blocked, 60% of customers left, and 4 in 10 of them were honest.</p></div></div>
+</section>
+
+<section id="try" class="try">
+  <div class="wrap">
+    <div class="try-head">
+      <div><h2>Try an order</h2><p class="sub">Pick an example, then change it and watch the decision move. Every answer comes live from the model.</p></div>
+      <div class="tabs" role="tablist" aria-label="Mode">
+        <button role="tab" id="tab-ex" aria-selected="true" aria-controls="panel-ex">Examples</button>
+        <button role="tab" id="tab-build" aria-selected="false" aria-controls="panel-build">Build your own</button>
+      </div>
+    </div>
+    <div class="try-body">
+      <div class="controls">
+        <div id="panel-ex" role="tabpanel" aria-labelledby="tab-ex">
+          <div class="kicker">1 · Start from an example</div>
+          <div class="presets" id="presets"></div>
+          <div class="kicker" style="margin-top: 22px">2 · What if…</div>
+          <div class="label">Order value</div>
+          <div class="pills" id="values"></div>
+          <div class="label">Orders by this customer in the last 24 hours</div>
+          <div class="pills" id="repeats"></div>
+          <button class="switch" id="junk" aria-pressed="false"><span>Junk address (e.g. "test")</span><span class="track" aria-hidden="true"><span class="knob"></span></span></button>
+        </div>
+        <form id="panel-build" role="tabpanel" aria-labelledby="tab-build" hidden>
+          <div class="kicker">Your order</div>
+          <div class="form">
+            <label>Order value (₹)<input name="order_value" type="number" min="1" max="1000000" step="1" value="1499" required></label>
+            <label>Category<select name="category"><option value="fashion">Fashion</option><option value="footwear">Footwear</option><option value="accessories">Accessories</option><option value="beauty">Beauty</option><option value="electronics">Electronics</option><option value="home">Home</option></select></label>
+            <label>Pincode<input name="typed_pincode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" value="110001" required></label>
+            <label>Customer<select name="customer"><option value="old_account">Account 2+ years old</option><option value="new_account">New account (7 days)</option><option value="guest">Guest checkout</option></select></label>
+            <label class="wide">Delivery address<input name="address" maxlength="300" value="H No 12, Gali 4, near Shiv Mandir, Laxmi Nagar" required></label>
+            <label>Traffic source<select name="utm_source"><option value="direct">Direct</option><option value="google_ads">Google ads</option><option value="meta_ads">Meta ads</option><option value="instagram_organic">Instagram</option><option value="influencer">Influencer</option><option value="whatsapp_broadcast">WhatsApp broadcast</option></select></label>
+            <label>Courier<select name="courier"><option>Delhivery</option><option>Shadowfax</option><option>Xpressbees</option><option>Ecom Express</option><option>BlueDart</option></select></label>
+            <label>Items in the order<input name="num_items" type="number" min="1" max="20" value="1"></label>
+            <label>Orders in the last 24 h<input name="orders_last_24h" type="number" min="1" max="50" value="1"></label>
+          </div>
+          <button class="go" id="go" type="submit">Score this order</button>
+          <p class="hint"><strong>Tip:</strong> use a pincode that matches the address. The model takes the location only from the pincode and reads the address for its quality (house number, landmark, junk words); it does not cross-check the two.</p>
+          <p class="hint">Device, time and delivery distance are filled in for you. Your order is not stored.</p>
+        </form>
+      </div>
+
+      <div class="result" id="result" aria-live="polite">
+        <div class="result-head">
+          <div><div class="kicker">Return risk if sent as plain COD</div>
+            <div><span class="risk-num" id="r-risk">–</span><span class="risk-band" id="r-band"></span></div></div>
+          <div class="decision"><div class="kicker">Decision</div><span class="badge" id="r-action" style="background: #8E8A80">…</span></div>
+        </div>
+        <div class="meter" aria-hidden="true"><div id="r-meter"></div></div>
+        <div class="chips" id="r-chips"></div>
+        <p class="why"><strong>Why:</strong> <span id="r-why">Pick an example to see the engine's answer.</span></p>
+        <div class="kicker" style="margin-top: 22px">Expected profit of each action on this order</div>
+        <div class="bars" id="r-bars"></div>
+        <p class="note" id="r-note"></p>
+        <div class="err" id="r-err" hidden></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap dots-row" aria-label="1,000 orders">
+  <div class="dots-text">
+    <h2 style="font-size: 36px">What happens to 1,000 COD orders</h2>
+    <p class="sub" style="font-size: 16px">Each dot is one order from the test period, graded against what really happened.</p>
+    <div class="legend" id="legend"></div>
+    <button class="dark-btn" id="dots-btn">Apply the engine</button>
+  </div>
+  <div class="dots" id="dots" role="img" aria-label="1,000 orders under plain COD: 251 would come back"></div>
+</section>
+
+<section id="how" class="wrap" style="padding-block: 72px 24px">
+  <h2>How it works</h2>
+  <p class="sub">From checkout to decision in about 150 ms.</p>
+  <div class="flow">
+    <div class="step"><small>CHECKOUT</small><b>Order arrives</b><p>17 fields: value, address, pincode, device…</p></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><small>FEATURE STORE</small><b>42 features</b><p>History looked up live; exactly as in training</p></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><small>RISK MODEL</small><b>Calibrated risk</b><p>Logistic regression with splines</p></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><small>DECISION ENGINE</small><b>Profit of 5 actions</b><p>Margin, shipping, return loss, customer reactions</p></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step"><small>LIMITS</small><b>Business + fairness</b><p>≤5% lost per tier; 5% holdout gets plain COD</p></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div class="step out"><small>OUTPUT</small><b>Action + reason</b><p>A sentence a support agent can read</p></div>
+  </div>
+  <div class="loop"><span aria-hidden="true">↻</span><span><strong>Feedback loop:</strong> every decision is logged → outcomes arrive 16 days later → calibration is monitored by segment → recalibrate or retrain when it drifts.</span></div>
+</section>
+
+<section id="results" class="wrap" style="padding-block: 64px 8px">
+  <h2>Results</h2>
+  <p class="sub">Test period: 68,776 COD orders, May–Sep 2026. Every choice was made on earlier data; the test was only graded.</p>
+
+  <h3 class="kicker group">Business impact</h3>
+  <div class="grid">
+    <div class="card"><h4>Profit per 1,000 COD orders</h4>
+      <div style="margin-top: 18px">
+        <div class="hbar"><span>Allow all COD</span><div class="b" style="width: 83%; background: #C9C6BD"></div><span class="v">₹1.03 L</span></div>
+        <div class="hbar"><span>Threshold rule</span><div class="b" style="width: 94%; background: #8E8A80"></div><span class="v">₹1.17 L</span></div>
+        <div class="hbar on"><span>This engine</span><div class="b" style="width: 100%; background: var(--green)"></div><span class="v">₹1.25 L</span></div>
+      </div>
+      <p class="note">+₹21,615 vs allowing all COD (95% CI +20,764 to +22,474); +₹8,020 vs a published threshold rule re-built on the same data.</p>
+    </div>
+    <div class="card"><h4>Chasing pure profit pushes customers away</h4>
+      <svg role="img" aria-label="Profit rises as more customers are pushed away, peaking at 26% lost; the engine sits at 4.4%" viewBox="0 0 440 220" style="margin-top: 10px; width: 100%; height: auto">
+        <line x1="50" y1="190" x2="430" y2="190" stroke="#D9D6CE"/><line x1="50" y1="20" x2="50" y2="190" stroke="#D9D6CE"/>
+        <line x1="50" y1="105" x2="430" y2="105" stroke="#EFEDE7"/><line x1="50" y1="20" x2="430" y2="20" stroke="#EFEDE7"/>
+        <text x="44" y="194" text-anchor="end" font-size="11" fill="#5B616B">₹1.00 L</text><text x="44" y="109" text-anchor="end" font-size="11" fill="#5B616B">₹1.25 L</text><text x="44" y="24" text-anchor="end" font-size="11" fill="#5B616B">₹1.50 L</text>
+        <text x="50" y="208" text-anchor="middle" font-size="11" fill="#5B616B">0%</text><text x="176.7" y="208" text-anchor="middle" font-size="11" fill="#5B616B">20%</text><text x="303.3" y="208" text-anchor="middle" font-size="11" fill="#5B616B">40%</text><text x="430" y="208" text-anchor="end" font-size="11" fill="#5B616B">60% customers lost</text>
+        <polyline points="53.2,157.4 61.4,131.9 70.9,112.1 82.9,96.5 91.8,86.3 108.3,70.7 165.3,48.2 217.2,42.1 319.8,62.5 403.4,173" fill="none" stroke="#8E8A80" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="217.2" cy="42.1" r="5" fill="#B4410F"/><text x="224" y="34" font-size="12" font-weight="600" fill="#B4410F">Profit peak: 26% lost</text>
+        <circle cx="77.9" cy="105.3" r="6" fill="#0E6B58"/><text x="88" y="124" font-size="12" font-weight="700" fill="#0E6B58">This engine: 4.4% lost</text>
+      </svg>
+      <p class="note">A pure profit maximiser would lose 1 in 4 customers ("reward hacking"). Walk-away limits keep the engine near 5%.</p>
+    </div>
+  </div>
+
+  <h3 class="kicker group">Audits</h3>
+  <div class="grid">
+    <div class="card"><h4>Audit 1: the savings formula overstates</h4>
+      <div style="margin-top: 18px">
+        <div class="hbar"><span>Formula claims</span><div class="b" style="width: 100%; background: var(--orange)"></div><span class="v">₹37.2 K</span></div>
+        <div class="hbar on"><span>True gain</span><div class="b" style="width: 58%; background: var(--green)"></div><span class="v">₹21.6 K</span></div>
+      </div>
+      <p class="note">163 returns "flagged", only 70 actually avoided. The formula ignores lost customers (−₹2,712) and action costs (−₹1,540).</p>
+    </div>
+    <div class="card"><h4>Audit 2: the old pincode blacklist</h4>
+      <div style="margin-top: 18px">
+        <div class="hbar"><span>Old rule</span><div class="b" style="width: 57%; background: #8E8A80"></div><span class="v">₹4.78 L</span></div>
+        <div class="hbar on"><span>This engine</span><div class="b" style="width: 100%; background: var(--green)"></div><span class="v">₹8.40 L</span></div>
+      </div>
+      <p class="note">Per 1,000 blocked orders. Honest customers turned away: 370 → 14. The rule cost ~₹1.17 crore in 15 months.</p>
+    </div>
+  </div>
+
+  <h3 class="kicker group">Fairness and robustness</h3>
+  <div class="grid">
+    <div class="card"><h4>Customers lost by city tier</h4>
+      <div class="vbars">
+        <div class="limit" aria-hidden="true"></div><span class="limit-l">5% limit</span>
+        <div class="cols">
+          <div class="col"><div style="height: 55%; background: #C9C6BD"></div><div style="height: 52%; background: var(--green)"></div></div>
+          <div class="col"><div style="height: 100%; background: #C9C6BD"></div><div style="height: 76%; background: var(--green)"></div></div>
+          <div class="col"><div style="height: 86%; background: #C9C6BD"></div><div style="height: 74%; background: var(--green)"></div></div>
+        </div>
+      </div>
+      <div class="vlabels"><span>Tier 1<br>3.6% → 3.4%</span><span>Tier 2<br>6.6% → 5.0%</span><span>Tier 3<br>5.7% → 4.9%</span></div>
+      <p class="note"><b style="color: #6B675E">■ One average limit</b> &nbsp; <b style="color: var(--green)">■ A limit in every tier</b>. Honest small-town customers get the ₹99 advance or prepaid-only 0.2% of the time.</p>
+    </div>
+    <div class="card"><h4>Wins in 25 of 25 what-if scenarios</h4>
+      <p class="note" style="margin-top: 6px">How much the gain swings when one assumption changes:</p>
+      <div style="margin-top: 14px">
+        <div class="tbar"><span>WhatsApp effect</span><div class="b" style="width: 100%; background: var(--orange)"></div><span class="v">₹9.3 K</span></div>
+        <div class="tbar"><span>Damage on return</span><div class="b" style="width: 70%; background: #D0805B"></div><span class="v">₹6.5 K</span></div>
+        <div class="tbar"><span>WhatsApp reply rate</span><div class="b" style="width: 68%; background: #D0805B"></div><span class="v">₹6.3 K</span></div>
+        <div class="tbar"><span>UPI switch rate</span><div class="b" style="width: 66%; background: #D9A68C"></div><span class="v">₹6.1 K</span></div>
+        <div class="tbar"><span>Margin</span><div class="b" style="width: 64%; background: #D9A68C"></div><span class="v">₹6.0 K</span></div>
+        <div class="tbar"><span>Return shipping</span><div class="b" style="width: 38%; background: #E3C4B4"></div><span class="v">₹3.5 K</span></div>
+      </div>
+      <p class="note">Gain stays between ₹16.4 K and ₹26.2 K per 1,000 orders, and beats the threshold rule in all 25. The WhatsApp effect matters most, so it's the first A/B test to run.</p>
+    </div>
+  </div>
+
+  <h3 class="kicker group">The model</h3>
+  <div class="grid">
+    <div class="card"><h4>What drives risk</h4>
+      <div style="margin-top: 16px" id="drivers"></div>
+      <p class="note">Average push on the risk, grouped into readable reasons.</p>
+    </div>
+    <div class="card"><h4>Simple beats complex</h4>
+      <div style="margin-top: 14px; overflow-x: auto">
+        <table class="cmp">
+          <thead><tr><th></th><th class="us">Logistic reg.</th><th>CatBoost</th><th>XGBoost</th></tr></thead>
+          <tbody>
+            <tr><td>Test AUC</td><td class="us">0.741</td><td>0.744</td><td>0.743</td></tr>
+            <tr><td>Extra profit</td><td class="us">—</td><td>+0.26%</td><td>+0.14%</td></tr>
+            <tr><td>Tier-3 harsh actions</td><td class="us">0.7%</td><td>11.7%</td><td>11.3%</td></tr>
+            <tr><td>Reasons</td><td class="us">Exact</td><td>SHAP</td><td>SHAP</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Rule set in advance: switch only for ≥2% more profit. Neither came close.</p>
+    </div>
+    <div class="card" style="grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 24px; align-items: center">
+      <div style="flex: 1 1 260px; min-width: 0"><h4>Watching for drift</h4>
+        <p class="sub" style="font-size: 15px">From July 2026 more orders came back than the model expected (+1.8 pts), mostly from Meta ads and one courier in small towns. Input checks saw nothing; only comparing predictions with real outcomes, segment by segment, catches it.</p>
+        <p class="note"><b style="color: var(--green)">— Actual</b> &nbsp; <b style="color: #6B675E">- - Predicted</b></p></div>
+      <svg role="img" aria-label="Predicted and actual return rate by month; actual jumps above predicted from July 2026" viewBox="0 0 460 200" style="flex: 1.4 1 420px; min-width: 0; max-width: 620px; height: auto">
+        <line x1="50" y1="170" x2="450" y2="170" stroke="#D9D6CE"/><line x1="50" y1="95" x2="450" y2="95" stroke="#EFEDE7"/><line x1="50" y1="20" x2="450" y2="20" stroke="#EFEDE7"/>
+        <text x="44" y="174" text-anchor="end" font-size="11" fill="#5B616B">23%</text><text x="44" y="99" text-anchor="end" font-size="11" fill="#5B616B">25%</text><text x="44" y="24" text-anchor="end" font-size="11" fill="#5B616B">27%</text>
+        <line x1="205" y1="20" x2="205" y2="170" stroke="#B4410F" stroke-dasharray="4 4"/><text x="211" y="32" font-size="11" font-weight="600" fill="#B4410F">Drift starts</text>
+        <polyline points="70,113.75 160,121.25 250,113.75 340,106.25 430,117.5" fill="none" stroke="#8E8A80" stroke-width="2.5" stroke-dasharray="6 4"/>
+        <polyline points="70,136.25 160,132.5 250,46.25 340,83.75 430,72.5" fill="none" stroke="#0E6B58" stroke-width="2.5"/>
+        <text x="70" y="190" text-anchor="middle" font-size="11" fill="#5B616B">May</text><text x="160" y="190" text-anchor="middle" font-size="11" fill="#5B616B">Jun</text><text x="250" y="190" text-anchor="middle" font-size="11" fill="#5B616B">Jul</text><text x="340" y="190" text-anchor="middle" font-size="11" fill="#5B616B">Aug</text><text x="430" y="190" text-anchor="middle" font-size="11" fill="#5B616B">Sep</text>
+      </svg>
+    </div>
+  </div>
+</section>
+
+<section id="findings" class="wrap" style="padding-block: 72px 8px">
+  <h2>What I found</h2>
+  <div class="grid-4" style="margin-top: 28px">
+    <div class="finding bad"><small>FINDING 1</small><b>"Flagged × cost" overstates savings by 72%</b><p>Flagging a return isn't stopping it. Measure against a plain-COD holdout instead.</p></div>
+    <div class="finding bad"><small>FINDING 2</small><b>The old blacklist cost ₹1.17 crore</b><p>Mostly from a ₹3,000 cap. Its pincodes looked 72% risky but were truly 34.5% (winner's curse).</p></div>
+    <div class="finding"><small>FINDING 3</small><b>Re-weighting made bias worse; a holdout fixed it</b><p>IPW can't create missing data. A 5% plain-COD holdout keeps labels honest for 4.5% of the gain.</p></div>
+    <div class="finding"><small>FINDING 4</small><b>Small towns protected for ₹1,442</b><p>Removing the tier feature changed nothing. A limit in every tier did, per 1,000 orders.</p></div>
+  </div>
+</section>
+
+<section id="ml" class="wrap" style="padding-block: 72px 8px">
+  <h2>Under the hood</h2>
+  <div class="grid" style="margin-top: 28px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
+    <div class="card tile"><b>Calibrated probabilities</b><p>A 30% means 30 in 100 come back. Calibration error under 1 point (ECE 0.009).</p></div>
+    <div class="card tile"><b>Decisions, not thresholds</b><p>Expected profit of 5 actions per order, with limits set as Lagrange prices.</p></div>
+    <div class="card tile"><b>No data leakage</b><p>Time split with 16-day gaps, point-in-time history, adversarial validation.</p></div>
+    <div class="card tile"><b>Causal audits</b><p>Counterfactual outcomes to measure true impact, not flags.</p></div>
+    <div class="card tile"><b>Fairness by design</b><p>Equalized odds checked; harm limited in every city tier.</p></div>
+    <div class="card tile"><b>Production-ready</b><p>Feature store matches training exactly; automated tests; Docker.</p></div>
+  </div>
+  <div class="card" style="margin-top: 20px">
+    <div class="kicker">All concepts used</div>
+    <div class="concepts" id="concepts"></div>
+  </div>
+</section>
+
+<section class="wrap" style="padding-block: 56px 40px">
+  <div class="notes">
+    <div><h3 style="font-size: 20px">Honest notes</h3><p>Data is semi-synthetic: a generator calibrated to a small real sample and industry figures. Customer reactions to each action are simulated; a WhatsApp A/B test is the first thing to run for real.</p></div>
+    <div><h3 style="font-size: 20px">Free server</h3><p>The demo sleeps when idle, so the first answer can take about a minute. After that it's fast.</p></div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div><div style="font-family: var(--display); font-size: 22px; font-weight: 700">Nikita Rochlani</div>
+      <p>AI/ML engineer: I build ML systems that make real business decisions, from data to deployment.</p></div>
+    <nav aria-label="Links">
+      <a class="main" href="https://github.com/nikitarochlani22/cod-rto-risk">GitHub</a>
+      <a href="https://www.linkedin.com/in/nikita-rochlani-81b9b5444">LinkedIn</a>
+      <a href="/docs">API docs</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
