@@ -4,5 +4,5 @@ __pycache__/
 data/raw/
 data/generated/
 *.parquet
-models/
+/models/
 logs/

@@ -44,15 +44,24 @@ ORDER_FIELDS = ["order_id", "order_ts", "customer_id", "device_id", "account_cre
                 "num_items", "multi_size", "distance_km", "promised_days"]
 
 
+def _sec(ts):
+    """Timestamp -> whole seconds (int): far lighter in memory than pandas Timestamps."""
+    return int(pd.Timestamp(ts).value // 10**9)
+
+
 class FeatureStore:
+    """Compact layout (ints and tuples, no pandas objects per customer), so the store fits a small server:
+    matured  (key type, key) -> (outcomes, rtos) matured before as_of
+    pending  (key type, key) -> sorted list of (ready second, rto), maturing after as_of
+    cust     customer -> [orders, last order second, last address hash, address hashes, order seconds in last 24 h]
+    dev      device   -> [customers, last order second, [(second, customer) in the last 7 days]]
+    """
+
     def __init__(self, as_of, pincodes, cfg, matured, pending, cust, dev):
         self.as_of, self.cfg = pd.Timestamp(as_of), cfg
         self.pincodes = pincodes
         self.ref = pincodes.set_index("pincode")
-        self.matured = matured          # (key type, key) -> [outcomes, rtos], matured before as_of
-        self.pending = pending          # (key type, key) -> sorted list of (ready time, rto), maturing after as_of
-        self.cust = cust                # customer -> dict(n, last_ts, last_addr, addrs, recent)
-        self.dev = dev                  # device -> dict(custs, last_ts, recent [(ts, customer)])
+        self.matured, self.pending, self.cust, self.dev = matured, pending, cust, dev
 
     # ------------------------------------------------------------------ build
     @classmethod
@@ -67,32 +76,43 @@ class FeatureStore:
                 "ct": df.courier + "|" + tier, "cust": df.customer_id}
         done = (df.payment_method == "COD") & df.is_rto.notna()
         ready = df.order_ts + pd.Timedelta(days=cfg["mature_days"])
+        ready_s = ready.astype("int64") // 10**9
         matured, pending = {}, defaultdict(list)
         for kt, k in keys.items():
             m = done & (ready < as_of)
             g = pd.DataFrame({"k": k[m], "r": df.is_rto[m]}).groupby("k").r.agg(["size", "sum"])
-            matured.update({(kt, i): [float(n), float(r)] for i, n, r in zip(g.index, g["size"], g["sum"])})
+            matured.update({(kt, i): (float(n), float(r)) for i, n, r in zip(g.index, g["size"], g["sum"])})
             p = done & (ready >= as_of)
-            for i, t, r in zip(k[p], ready[p], df.is_rto[p]):
-                pending[(kt, i)].append((t, float(r)))
+            for i, t, r in zip(k[p], ready_s[p], df.is_rto[p]):
+                pending[(kt, i)].append((int(t), float(r)))
         for v in pending.values():
             v.sort()
 
-        recent_from = as_of - pd.Timedelta(hours=24)
-        df = df.assign(address=df.address.map(_h))                        # keep hashes, not addresses
+        df = df.assign(address=df.address.map(_h), sec=df.order_ts.astype("int64") // 10**9)  # hashes, not addresses
+        as_s = _sec(as_of)
         g = df.groupby("customer_id", sort=False)
-        last = g[["order_ts", "address"]].last()
-        addrs = df.drop_duplicates(["customer_id", "address"]).groupby("customer_id", sort=False).address.agg(list)
-        rec = df[df.order_ts >= recent_from].groupby("customer_id", sort=False).order_ts.agg(list)
-        cust = {c: {"n": int(n), "last_ts": t, "last_addr": a, "addrs": set(addrs[c]), "recent": rec.get(c, [])}
-                for c, n, t, a in zip(last.index, g.size().reindex(last.index), last.order_ts, last.address)}
-        win_from = as_of - pd.Timedelta(days=cfg["device_window_days"])
-        dl = df.groupby("device_id", sort=False).order_ts.last()
-        dc = df.drop_duplicates(["device_id", "customer_id"]).groupby("device_id", sort=False).customer_id.agg(list)
-        r = df[df.order_ts >= win_from]
-        dr = pd.Series(list(zip(r.order_ts, r.customer_id)), index=r.device_id).groupby(level=0, sort=False).agg(list)
-        dev = {d: {"custs": set(dc[d]), "last_ts": t, "recent": dr.get(d, [])} for d, t in dl.items()}
+        last = g[["sec", "address"]].last()
+        addrs = df.drop_duplicates(["customer_id", "address"]).groupby("customer_id", sort=False).address.agg(tuple)
+        rec = df[df.sec >= as_s - 24 * 3600].groupby("customer_id", sort=False).sec.agg(list)
+        cust = {c: [int(n), int(t), a, addrs[c], [int(x) for x in rec.get(c, [])]]
+                for c, n, t, a in zip(last.index, g.size().reindex(last.index), last.sec, last.address)}
+        dl = df.groupby("device_id", sort=False).sec.last()
+        dc = df.drop_duplicates(["device_id", "customer_id"]).groupby("device_id", sort=False).customer_id.agg(tuple)
+        r = df[df.sec >= as_s - cfg["device_window_days"] * 86400]
+        dr = pd.Series(list(zip(r.sec.astype(int), r.customer_id)), index=r.device_id).groupby(level=0, sort=False).agg(list)
+        dev = {d: [dc[d], int(t), dr.get(d, [])] for d, t in dl.items()}
         return cls(as_of, pincodes, cfg, matured, dict(pending), cust, dev)
+
+    def slim(self, days=90):
+        """A smaller store for a small server: keeps every area rate (pincode, district, courier) but only the
+        customers and devices that ordered in the last `days` days. An older customer is then scored like a
+        new one (no past orders): the price of fitting in 512 MB."""
+        cut = _sec(self.as_of) - days * 86400
+        cust = {c: v for c, v in self.cust.items() if v[1] >= cut}
+        dev = {d: v for d, v in self.dev.items() if v[1] >= cut}
+        matured = {k: v for k, v in self.matured.items() if k[0] != "cust" or k[1] in cust}
+        pending = {k: v for k, v in self.pending.items() if k[0] != "cust" or k[1] in cust}
+        return FeatureStore(self.as_of, self.pincodes, self.cfg, matured, pending, cust, dev)
 
     def save(self, path):
         joblib.dump({"as_of": self.as_of, "cfg": self.cfg, "pincodes": self.pincodes, "matured": self.matured,
@@ -104,11 +124,11 @@ class FeatureStore:
         return cls(s["as_of"], s["pincodes"], s["cfg"], s["matured"], s["pending"], s["cust"], s["dev"])
 
     # ------------------------------------------------------------------ lookups
-    def _known(self, kt, key, t):
-        n, r = self.matured.get((kt, key), [0.0, 0.0])
+    def _known(self, kt, key, t_s):
+        n, r = self.matured.get((kt, key), (0.0, 0.0))
         ev = self.pending.get((kt, key))
         if ev:
-            j = bisect.bisect_left(ev, (t,))          # events that matured strictly before t
+            j = bisect.bisect_left(ev, (t_s,))          # events that matured strictly before this order
             n += j
             r += sum(x[1] for x in ev[:j])
         return n, r
@@ -128,25 +148,22 @@ class FeatureStore:
         o["typed_pincode"] = str(o["typed_pincode"])
         one = pd.DataFrame([{**o, "payment_method": "COD", "is_rto": np.nan, "final_status": "PENDING"}])
         f = build_features(one, self.pincodes, self.cfg)      # order + address features: same code as training
-        t, c, d = o["order_ts"], o["customer_id"], o["device_id"]
+        t, c, d = _sec(o["order_ts"]), o["customer_id"], o["device_id"]
         S, cfg = self.cfg["smoothing"], self.cfg
 
         # short-term behaviour (customer and device)
-        cs = self.cust.get(c, {"n": 0, "last_ts": None, "last_addr": None, "addrs": set(), "recent": []})
-        mins = (t - cs["last_ts"]).total_seconds() / 60 if cs["last_ts"] is not None else 1e6
-        f["log_mins_since_prev_order"] = np.log1p(mins)
-        sec = lambda x: int(pd.Timestamp(x).value // 10**9)
-        f["orders_last_24h"] = 1 + sum(sec(x) >= sec(t) - 24 * 3600 for x in cs["recent"])
+        n_prev, last_s, last_a, addrs, recent = self.cust.get(c, (0, None, None, (), []))
+        f["log_mins_since_prev_order"] = np.log1p((t - last_s) / 60 if last_s is not None else 1e6)
+        f["orders_last_24h"] = 1 + sum(x >= t - 24 * 3600 for x in recent)
         a = _h(o["address"])
-        f["addr_changed_vs_prev"] = int(cs["last_addr"] is not None and a != cs["last_addr"])
-        f["cust_distinct_addresses"] = len(cs["addrs"] | {a})
-        f["cust_prior_orders"] = cs["n"]
-        ds = self.dev.get(d, {"custs": set(), "last_ts": None, "recent": []})
-        mins_d = (t - ds["last_ts"]).total_seconds() / 60 if ds["last_ts"] is not None else 1e6
-        f["log_mins_since_prev_device_order"] = np.log1p(mins_d)
-        f["accounts_on_device_total"] = len(ds["custs"] | {c})
-        win = t - pd.Timedelta(days=cfg["device_window_days"])
-        f["accounts_on_device_7d"] = len({x for ts, x in ds["recent"] if ts >= win} | {c})
+        f["addr_changed_vs_prev"] = int(last_a is not None and a != last_a)
+        f["cust_distinct_addresses"] = len(set(addrs) | {a})
+        f["cust_prior_orders"] = n_prev
+        custs, dlast_s, drecent = self.dev.get(d, ((), None, []))
+        f["log_mins_since_prev_device_order"] = np.log1p((t - dlast_s) / 60 if dlast_s is not None else 1e6)
+        f["accounts_on_device_total"] = len(set(custs) | {c})
+        win = t - cfg["device_window_days"] * 86400
+        f["accounts_on_device_7d"] = len({x for s_, x in drecent if s_ >= win} | {c})
 
         # history rates from matured outcomes
         tier = int(f["tier"].iloc[0])
@@ -173,30 +190,41 @@ class FeatureStore:
 
     def add(self, order):
         """Remember an order that was just scored (for the 24-hour and 7-day counts)."""
-        t, c, d = pd.Timestamp(order["order_ts"]), order["customer_id"], order["device_id"]
-        cs = self.cust.setdefault(c, {"n": 0, "last_ts": None, "last_addr": None, "addrs": set(), "recent": []})
-        cs["n"] += 1; cs["last_ts"] = t; cs["last_addr"] = _h(order["address"]); cs["addrs"].add(cs["last_addr"])
-        cs["recent"] = [x for x in cs["recent"] if x >= t - pd.Timedelta(hours=24)] + [t]
-        ds = self.dev.setdefault(d, {"custs": set(), "last_ts": None, "recent": []})
-        ds["custs"].add(c); ds["last_ts"] = t
-        win = t - pd.Timedelta(days=self.cfg["device_window_days"])
-        ds["recent"] = [(x, y) for x, y in ds["recent"] if x >= win] + [(t, c)]
+        t, c, d = _sec(order["order_ts"]), order["customer_id"], order["device_id"]
+        a = _h(order["address"])
+        cs = self.cust.get(c) or [0, None, None, (), []]
+        addrs = cs[3] if a in cs[3] else tuple(cs[3]) + (a,)
+        self.cust[c] = [cs[0] + 1, t, a, addrs, [x for x in cs[4] if x >= t - 24 * 3600] + [t]]
+        ds = self.dev.get(d) or [(), None, []]
+        custs = ds[0] if c in ds[0] else tuple(ds[0]) + (c,)
+        win = t - self.cfg["device_window_days"] * 86400
+        self.dev[d] = [custs, t, [(x, y) for x, y in ds[2] if x >= win] + [(t, c)]]
 
 
-def build_and_save(as_of=None, root=ROOT):
-    """Build the store from all logged orders before `as_of` (default: the start of the test period)."""
+def build_and_save(as_of=None, root=ROOT, slim_days=None, out=None):
+    """Build the store from all logged orders before `as_of` (default: the start of the test period).
+    slim_days: keep only customers and devices active in the last N days (for deployment)."""
     import yaml
     as_of = as_of or yaml.safe_load(open(root / "config" / "split.yaml", encoding="utf-8"))["splits"]["test"][0]
     logged = pd.read_parquet(root / "data" / "generated" / "orders_logged.parquet")
     pins = pd.read_parquet(root / "data" / "interim" / "pincodes_ref.parquet")
     store = FeatureStore.build(logged, pins, as_of)
-    store.save(root / "models" / "feature_store.joblib")
-    return store
+    if slim_days:
+        store = store.slim(slim_days)
+    out = Path(out) if out else root / "models" / "feature_store.joblib"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    store.save(out)
+    return store, out
 
 
 if __name__ == "__main__":
+    import argparse
     import time
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--slim", type=int, default=None, help="keep customers/devices active in the last N days")
+    ap.add_argument("--out", default=None, help="where to save (default models/feature_store.joblib)")
+    args = ap.parse_args()
     s = time.time()
-    st = build_and_save()
-    print(f"saved models/feature_store.joblib (as of {st.as_of.date()}: {len(st.cust):,} customers, "
+    st, out = build_and_save(slim_days=args.slim, out=args.out)
+    print(f"saved {out} (as of {st.as_of.date()}: {len(st.cust):,} customers, "
           f"{len(st.dev):,} devices, {len(st.matured):,} history keys) in {time.time() - s:.0f} s")

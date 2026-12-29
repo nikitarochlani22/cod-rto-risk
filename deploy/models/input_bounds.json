@@ -1,0 +1,158 @@
+{
+ "tier": [
+  1.0,
+  3.0
+ ],
+ "urban": [
+  0.0,
+  1.0
+ ],
+ "distance_km": [
+  0.0,
+  1404.0
+ ],
+ "promised_days": [
+  2.0,
+  5.0
+ ],
+ "log_order_value": [
+  4.605170185988092,
+  10.59635969527664
+ ],
+ "num_items": [
+  1.0,
+  4.0
+ ],
+ "multi_size": [
+  0.0,
+  1.0
+ ],
+ "night_1_4": [
+  0.0,
+  1.0
+ ],
+ "hour": [
+  0.0,
+  23.0
+ ],
+ "log_account_age_days": [
+  0.0034662079764862306,
+  7.705054432706535
+ ],
+ "new_account_30d": [
+  0.0,
+  1.0
+ ],
+ "guest_checkout": [
+  0.0,
+  1.0
+ ],
+ "phone_valid": [
+  0.0,
+  1.0
+ ],
+ "addr_len": [
+  1.0,
+  78.0
+ ],
+ "addr_n_words": [
+  1.0,
+  12.0
+ ],
+ "addr_has_number": [
+  0.0,
+  1.0
+ ],
+ "addr_digit_ratio": [
+  0.0,
+  0.4117647058823529
+ ],
+ "addr_short": [
+  0.0,
+  1.0
+ ],
+ "addr_junk_word": [
+  0.0,
+  1.0
+ ],
+ "addr_keyboard_mash": [
+  0.0,
+  1.0
+ ],
+ "addr_has_landmark": [
+  0.0,
+  1.0
+ ],
+ "addr_has_house_marker": [
+  0.0,
+  1.0
+ ],
+ "addr_hinglish": [
+  0.0,
+  1.0
+ ],
+ "log_mins_since_prev_order": [
+  0.0,
+  13.815511557963774
+ ],
+ "orders_last_24h": [
+  1.0,
+  4.0
+ ],
+ "log_mins_since_prev_device_order": [
+  0.0,
+  13.815511557963774
+ ],
+ "accounts_on_device_total": [
+  1.0,
+  8.0
+ ],
+ "accounts_on_device_7d": [
+  1.0,
+  3.0
+ ],
+ "addr_changed_vs_prev": [
+  0.0,
+  1.0
+ ],
+ "cust_distinct_addresses": [
+  1.0,
+  5.0
+ ],
+ "cust_prior_orders": [
+  0.0,
+  10.0
+ ],
+ "cust_known_outcomes": [
+  0.0,
+  8.0
+ ],
+ "cust_known_rtos": [
+  0.0,
+  5.0
+ ],
+ "cust_rto_rate_smooth": [
+  0.09,
+  0.72
+ ],
+ "pin_known_outcomes": [
+  0.0,
+  30.0
+ ],
+ "pin_rto_rate_smooth": [
+  0.04,
+  0.63
+ ],
+ "dist_rto_rate_smooth": [
+  0.09,
+  0.55
+ ],
+ "courier_pin_rto_rate_smooth": [
+  0.02,
+  0.66
+ ],
+ "courier_tier_rto_rate_smooth": [
+  0.11,
+  0.48
+ ]
+}

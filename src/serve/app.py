@@ -17,6 +17,8 @@ Every decision is appended to logs/decisions.jsonl (time, order, features, risk,
 the raw material for drift monitoring and for measuring savings against the holdout (week 8).
 Settings by environment variable: COD_HOLDOUT_SHARE (default: config/limits.yaml), COD_LOG_PATH.
 """
+import ctypes
+import gc
 import json
 import os
 import time
@@ -103,6 +105,11 @@ async def lifespan(app):
         pipe.holdout_share = float(share)
     STATE["pipe"] = pipe
     STATE["store"] = FeatureStore.load(ROOT / "models" / "feature_store.joblib")
+    gc.collect()                         # give back the memory used while unpacking the store (small servers)
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):    # not Linux: nothing to do
+        pass
     STATE["log"] = Path(os.environ.get("COD_LOG_PATH", ROOT / "logs" / "decisions.jsonl"))
     STATE["log"].parent.mkdir(parents=True, exist_ok=True)
     STATE["version"] = pipe.model.meta_.get("created", "unknown")
