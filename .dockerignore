@@ -1,0 +1,13 @@
+# Keep the box small and private: none of this goes into the Docker image
+.git/
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+data/
+notebooks/
+reports/
+logs/
+models/
+tests/
+*.parquet
+*.csv
